@@ -16,4 +16,5 @@ contextBridge.exposeInMainWorld('lightwriter', {
   getSettings: () => ipcRenderer.invoke('lw:settings:get'),
   saveSettings: (settings) => ipcRenderer.invoke('lw:settings:set', settings),
   getDatabaseInfo: () => ipcRenderer.invoke('lw:db:info'),
+  copyToClipboard: (text) => ipcRenderer.invoke('lw:clipboard:write', String(text)),
 });

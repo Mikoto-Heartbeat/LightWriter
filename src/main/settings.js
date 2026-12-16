@@ -20,13 +20,18 @@ const DEFAULTS = Object.freeze({
   fontSize: 18,
   // 候補を入れ替えるキー。Mod は Windows の Ctrl、Mac の Cmd のこと
   reshuffleKey: 'Mod+R',
+  // 今書いているジャンル。'' なら指定なし
+  genre: '',
 });
+
+const GENRES = ['ファンタジー', '人間ドラマ', 'サスペンス', 'ホラー', '鬱'];
 
 // 入れ替えキーとして使ってよい形：[Mod+][Alt+][Shift+]英数字1文字
 // 文字の入力とぶつからないよう、Mod か Alt のどちらかは必ず必要
 const KEY_PATTERN = /^(Mod\+)?(Alt\+)?(Shift\+)?[A-Z0-9]$/;
 // コピーや元に戻すなど、ふだんの編集で使うキーは選べないようにする
-const RESERVED_KEYS = new Set(['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z']);
+// Mod+S は「全文をクリップボードに保存」に使う
+const RESERVED_KEYS = new Set(['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Mod+S']);
 
 function isValidShortcut(value) {
   return (
@@ -45,6 +50,7 @@ function sanitize(input) {
     maxCandidates: clampInt(src.maxCandidates, 1, 6, DEFAULTS.maxCandidates),
     fontSize: clampInt(src.fontSize, 12, 32, DEFAULTS.fontSize),
     reshuffleKey: isValidShortcut(src.reshuffleKey) ? src.reshuffleKey : DEFAULTS.reshuffleKey,
+    genre: GENRES.includes(src.genre) ? src.genre : '',
   };
 }
 
@@ -75,4 +81,4 @@ function createSettingsStore(dir) {
   return { load, save };
 }
 
-module.exports = { createSettingsStore, sanitize, isValidShortcut, DEFAULTS };
+module.exports = { createSettingsStore, sanitize, isValidShortcut, DEFAULTS, GENRES };

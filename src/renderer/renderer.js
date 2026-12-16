@@ -32,14 +32,15 @@
   const keyInput = settingsForm.elements.reshuffleKey;
   const keyHelp = document.getElementById('key-help');
   const dbInfo = document.getElementById('db-info');
+  const toast = document.getElementById('toast');
 
   const STORAGE_KEY = 'lightwriter:draft';
   const CONTEXT_LENGTH = 2000; // 問い合わせに使う「カーソルより前」の文字数
   const TERMINATOR_RE = /[。！？!?][」』）)”]*$/;
-  const RESERVED_SHORTCUTS = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z'];
+  const RESERVED_SHORTCUTS = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Mod+S'];
   const KEY_HELP_TEXT = keyHelp.textContent;
 
-  let settings = { triggerMode: 'auto', maxCandidates: 3, fontSize: 18, reshuffleKey: 'Mod+R' };
+  let settings = { triggerMode: 'auto', maxCandidates: 3, fontSize: 18, reshuffleKey: 'Mod+R', genre: '' };
 
   // 今出している候補の情報
   // { sentence, start, end, insertAt, candidates: [{ kind, record }], selected, page, canShuffle, result }
@@ -61,6 +62,36 @@
   function updateCharCount() {
     charCount.textContent = `${editor.value.replace(/\s/g, '').length.toLocaleString()} 文字`;
   }
+
+  // ---------- 小さなお知らせ ----------
+  let toastTimer = null;
+  function showToast(text) {
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 1800);
+  }
+
+  // ---------- 全文をクリップボードに保存（Cmd+S / Ctrl+S） ----------
+  async function copyAllToClipboard() {
+    localStorage.setItem(STORAGE_KEY, editor.value); // アプリの中の下書きもすぐ保存
+    try {
+      await api.copyToClipboard(editor.value);
+      showToast('保存しました（全文をクリップボードにコピー）');
+    } catch (err) {
+      console.error('クリップボードへの保存に失敗しました', err);
+      showToast('保存できませんでした');
+    }
+  }
+
+  // エディターの外（設定画面など）でも効くように、ウィンドウ全体で受けとる
+  window.addEventListener('keydown', (event) => {
+    if (event.isComposing || composing || event.target === keyInput) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyS') {
+      event.preventDefault();
+      copyAllToClipboard();
+    }
+  });
 
   // ---------- キーの名前 ----------
   // 設定には「Mod+R」のように保存し、画面では Ctrl+R（Mac は Cmd+R）と表示する
@@ -447,6 +478,7 @@
     settingsForm.elements.triggerMode.value = settings.triggerMode;
     settingsForm.elements.maxCandidates.value = String(settings.maxCandidates);
     settingsForm.elements.fontSize.value = String(settings.fontSize);
+    settingsForm.elements.genre.value = settings.genre || '';
     keyInput.dataset.value = settings.reshuffleKey;
     keyInput.value = keyLabel(settings.reshuffleKey);
     keyHelp.textContent = KEY_HELP_TEXT;
@@ -468,6 +500,7 @@
       maxCandidates: Number(form.maxCandidates.value),
       fontSize: Number(form.fontSize.value),
       reshuffleKey: keyInput.dataset.value,
+      genre: form.genre.value,
     });
     applySettings(saved);
     editor.focus();

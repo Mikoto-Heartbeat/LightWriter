@@ -9,7 +9,7 @@
  */
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, clipboard } = require('electron');
 const { loadDatabase } = require('../core/database');
 const { extractLastSentence } = require('../core/sentence');
 const { suggest } = require('../core/suggester');
@@ -70,6 +70,7 @@ function registerIpc() {
       maxAdditions: settings.maxCandidates,
       page,
       exclude: findUsedIds(fullText, db),
+      genre: settings.genre,
     });
 
     return {
@@ -91,7 +92,15 @@ function registerIpc() {
     topics: db.topics.length,
     records: db.records.length,
     categories: db.categories,
+    genres: db.genres,
   }));
+
+  // 文章全体をクリップボードに保存する（Cmd+S / Ctrl+S）
+  ipcMain.handle('lw:clipboard:write', (_event, text) => {
+    if (typeof text !== 'string') return false;
+    clipboard.writeText(text.slice(0, MAX_FULL_TEXT_LENGTH));
+    return true;
+  });
 }
 
 app.whenReady().then(() => {
