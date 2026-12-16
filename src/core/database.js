@@ -8,7 +8,12 @@
  * ここで 1 件ずつの「表現レコード」に平らにならす。
  *
  * レコードの形:
- *   { id: '雨-聴覚-1', topic: '雨', category: '聴覚', text: '雨粒が屋根を叩く音が…。' }
+ *   { id: '雨-聴覚-1', topic: '雨', category: '聴覚', text: '雨粒が屋根を叩く音が…。', genres: [] }
+ *
+ * JSON の中の表現は、ただの文字か、ジャンルの印つきの形のどちらでも書ける:
+ *   "雨粒が屋根を叩く音が…。"
+ *   { "text": "朝が来て、夜が来て…。", "genres": ["鬱"] }
+ * テーマにつけた genres は、そのテーマの表現すべてに付く。
  */
 
 const fs = require('fs');
@@ -26,6 +31,8 @@ function buildDatabase(raw) {
   }
 
   const categories = raw.categories.filter((c) => typeof c === 'string');
+  const genres = Array.isArray(raw.genres) ? raw.genres.filter((g) => typeof g === 'string') : [];
+  const pickGenres = (list) => (Array.isArray(list) ? list.filter((g) => genres.includes(g)) : []);
   const topics = [];
   const records = [];
 
@@ -34,20 +41,33 @@ function buildDatabase(raw) {
 
     const keywords = t.keywords.filter((k) => typeof k === 'string' && k.length > 0);
     const defaultCategory = categories.includes(t.defaultCategory) ? t.defaultCategory : categories[0];
-    topics.push({ topic: t.topic, keywords, defaultCategory });
+    const topicGenres = pickGenres(t.genres);
+    // weight：読み取りのときの強さ。「冷たさ」のような様子のテーマは弱め（0.5）にして、
+    // 「雨」のような物のテーマが主役になるようにする
+    const weight = Number.isFinite(t.weight) && t.weight > 0 ? Math.min(t.weight, 5) : 1;
+    topics.push({ topic: t.topic, keywords, defaultCategory, genres: topicGenres, weight });
 
     const expressions = t.expressions || {};
     for (const category of categories) {
       const list = Array.isArray(expressions[category]) ? expressions[category] : [];
-      list.forEach((text, index) => {
+      list.forEach((entry, index) => {
+        const text = typeof entry === 'string' ? entry : entry && entry.text;
         if (typeof text !== 'string' || text.length === 0) return;
-        records.push({ id: `${t.topic}-${category}-${index + 1}`, topic: t.topic, category, text });
+        const own = typeof entry === 'string' ? [] : pickGenres(entry.genres);
+        records.push({
+          id: `${t.topic}-${category}-${index + 1}`,
+          topic: t.topic,
+          category,
+          text,
+          genres: [...new Set([...topicGenres, ...own])],
+        });
       });
     }
   }
 
   return {
     categories,
+    genres,
     topics,
     records,
     /** テーマとカテゴリーで表現をしぼりこむ */

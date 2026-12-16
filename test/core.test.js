@@ -79,6 +79,7 @@ test('設定はおかしな値を受けつけない', () => {
     maxCandidates: 6,
     fontSize: 18,
     reshuffleKey: 'Mod+R',
+    genre: '',
   });
   assert.equal(sanitize({ triggerMode: 'manual' }).triggerMode, 'manual');
 });
@@ -121,4 +122,42 @@ test('入れ替えキーは安全な組み合わせだけ受けつける', () =>
   assert.equal(isValidShortcut('Mod+Z'), false); // 元に戻すとぶつかる
   assert.equal(isValidShortcut('Mod+<script>'), false);
   assert.equal(sanitize({ reshuffleKey: 'Shift+R' }).reshuffleKey, 'Mod+R');
+});
+
+// ---------- 表現の追加・ジャンル ----------
+test('表現データベースは 541 件、ジャンルの印は決められたものだけ', () => {
+  assert.equal(db.records.length, 541);
+  for (const r of db.records) {
+    for (const g of r.genres) assert.ok(db.genres.includes(g), `${r.id}: ${g}`);
+  }
+});
+
+test('新しいテーマが読み取れる', () => {
+  const cases = [
+    ['どちらを選ぶべきか迷っていた。', '葛藤'],
+    ['あの時のことを今も後悔している。', '後悔'],
+    ['母が亡くなって一年が過ぎた。', '喪失'],
+    ['見上げると青空が広がっていた。', '空'],
+    ['手すりは冷たかった。', '冷たさ'],
+    ['廊下は薄暗かった。', '暗がり'],
+    ['彼女は呪文を唱えた。', '魔法・異界'],
+    ['誰かに尾行されている。', '緊迫'],
+    ['その部屋は不気味だった。', '恐怖'],
+  ];
+  for (const [sentence, topic] of cases) {
+    assert.equal(analyze(sentence, db).topics[0].topic, topic, sentence);
+  }
+});
+
+test('ジャンルを選ぶと、その印の表現が先に出る', () => {
+  const plain = suggest('悲しくて泣いた。', db, { maxReplacements: 2 });
+  const dark = suggest('悲しくて泣いた。', db, { maxReplacements: 2, genre: '鬱' });
+  assert.ok(!plain.replacements[0].genres.includes('鬱'));
+  assert.ok(dark.replacements[0].genres.includes('鬱'));
+});
+
+test('ジャンルの設定はおかしな値を受けつけない', () => {
+  assert.equal(sanitize({ genre: 'ホラー' }).genre, 'ホラー');
+  assert.equal(sanitize({ genre: '<b>' }).genre, '');
+  assert.equal(isValidShortcut('Mod+S'), false); // 全文保存とぶつかる
 });

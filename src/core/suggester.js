@@ -29,6 +29,7 @@ const ADDITION_ORDER = ['嗅覚', '触覚', '視覚', '聴覚', '味覚', '感�
  *   maxAdditions?: number,
  *   page?: number,              // 入れ替えた回数
  *   exclude?: Set<string>,      // 出さない表現の id（使用済み）
+ *   genre?: string,             // 今書いているジャンル。その印がある表現を先に出す
  * }} [options]
  */
 function suggest(sentence, db, options = {}) {
@@ -44,7 +45,9 @@ function suggest(sentence, db, options = {}) {
   const mainTopic = analysis.topics[0].topic;
   const category = analysis.category;
   const original = normalize(sentence);
-  const available = (topic, c) => db.find(topic, c).filter((r) => !exclude.has(r.id));
+  const genre = typeof options.genre === 'string' ? options.genre : '';
+  // 使用済みを外し、今のジャンルの印がある表現を前に並べる（ほかの表現も後ろに残る）
+  const available = (topic, c) => preferGenre(db.find(topic, c).filter((r) => !exclude.has(r.id)), genre);
 
   // 言い換え：同じテーマ・同じカテゴリー（書いた文とまったく同じもの・使用済みは除く）
   const replacePool = available(mainTopic, category).filter((r) => normalize(r.text) !== original);
@@ -80,6 +83,14 @@ function suggest(sentence, db, options = {}) {
   result.additions = additions;
 
   return result;
+}
+
+/** ジャンルの印がある表現を前に、ない表現を後ろに並べかえる（それぞれの中の順番は変えない） */
+function preferGenre(list, genre) {
+  if (!genre) return list;
+  const match = list.filter((r) => Array.isArray(r.genres) && r.genres.includes(genre));
+  const rest = list.filter((r) => !(Array.isArray(r.genres) && r.genres.includes(genre)));
+  return [...match, ...rest];
 }
 
 /** 配列を start の位置からぐるっと回して count 件取り出す（重複はしない） */

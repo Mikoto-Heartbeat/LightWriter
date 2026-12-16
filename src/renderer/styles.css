@@ -220,6 +220,14 @@ body {
   border-radius: 4px;
   padding: 2px 6px;
 }
+.settings select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font: inherit;
+}
 .settings .small { font-size: 12px; margin: 0 0 8px; }
 .settings input.key-input {
   width: 140px;
@@ -233,3 +241,18 @@ body {
 }
 .settings input.key-input:focus { outline: 2px solid var(--replace); }
 .settings .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+/* ---- 小さなお知らせ ---- */
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--replace);
+  color: #10131a;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+.toast[hidden] { display: none; }

@@ -50,7 +50,10 @@ function analyze(sentence, db) {
 
   // テーマの判定：点数の高い順に並べる
   const topics = db.topics
-    .map((t) => ({ topic: t.topic, ...scoreKeywords(text, t.keywords) }))
+    .map((t) => {
+      const { score, hits } = scoreKeywords(text, t.keywords);
+      return { topic: t.topic, score: score * (t.weight || 1), hits };
+    })
     .filter((t) => t.score > 0)
     .sort((a, b) => b.score - a.score);
 
