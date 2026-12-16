@@ -17,24 +17,30 @@
   </header>
 
   <main class="workspace">
-    <textarea id="editor" class="editor" spellcheck="false"
-      placeholder="ここに文章を書いてください。&#10;「。」で文を終えると、描写の候補が下に出てきます。"></textarea>
+    <div id="editor-wrap" class="editor-wrap">
+      <!-- 鏡（ミラー）：本文と同じ文字の並びを写した見えない層。
+           カーソルの位置を測ったり、候補のお試し表示に使う -->
+      <div id="mirror" class="editor-text mirror" aria-hidden="true"></div>
+      <textarea id="editor" class="editor-text editor" spellcheck="false"
+        placeholder="ここに文章を書いてください。&#10;「。」で文を終えると、描写の候補が書いている行のすぐ下に出てきます。"></textarea>
 
-    <!-- 候補パネル（STEP5）：上段＝言い換え、下段＝要素の追加 -->
-    <section id="suggest-panel" class="suggest-panel" hidden aria-live="polite">
-      <div class="suggest-head">
-        <span id="suggest-analysis" class="analysis"></span>
-        <span class="keys">Tab / Shift+Tab：選ぶ　Enter：決定　Esc：閉じる</span>
-      </div>
-      <div class="suggest-section replace">
-        <div class="section-title">言い換え</div>
-        <ol id="replace-list" class="candidate-list"></ol>
-      </div>
-      <div class="suggest-section add">
-        <div class="section-title">要素を足す</div>
-        <ol id="add-list" class="candidate-list"></ol>
-      </div>
-    </section>
+      <!-- 候補の吹き出し：上段＝言い換え、下段＝要素を足す -->
+      <section id="suggest-popup" class="popup" hidden aria-live="polite">
+        <div class="popup-head">
+          <span id="suggest-keys" class="keys"></span>
+          <span id="suggest-analysis" class="analysis"></span>
+        </div>
+        <div class="suggest-section replace">
+          <div class="section-title">言い換え</div>
+          <ol id="replace-list" class="candidate-list"></ol>
+        </div>
+        <div class="suggest-section add">
+          <div class="section-title">要素を足す</div>
+          <ol id="add-list" class="candidate-list"></ol>
+        </div>
+        <div id="suggest-note" class="popup-note" hidden></div>
+      </section>
+    </div>
   </main>
 
   <!-- 設定画面（STEP6） -->
@@ -51,6 +57,12 @@
       <label class="row">1 段に出す候補の数
         <input type="number" name="maxCandidates" min="1" max="6" step="1">
       </label>
+
+      <label class="row">候補を入れ替えるキー
+        <input type="text" name="reshuffleKey" class="key-input" readonly
+          title="ここをクリックしてから、使いたいキーの組み合わせを押してください">
+      </label>
+      <p id="key-help" class="muted small">欄をクリックしてキーを押すと変わります（Ctrl／Cmd か Alt と、英数字の組み合わせ）。</p>
 
       <label class="row">文字の大きさ
         <input type="number" name="fontSize" min="12" max="32" step="1">

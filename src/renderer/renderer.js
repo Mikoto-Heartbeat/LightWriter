@@ -1,20 +1,26 @@
 'use strict';
 
 /**
- * 画面の動き（STEP1・2・5・6）
+ * 画面の動き
  *
  * - エディターへの入力を見張り、「。」で文が終わったら候補を問い合わせる
- * - 候補パネル（上段＝言い換え／下段＝要素を足す）を表示する
- * - Tab で候補を選び、Enter で文章に反映する
- * - 設定画面を開いて、候補を出すタイミングなどを変える
+ * - 書いている行のすぐ下に、候補の吹き出し（上段＝言い換え／下段＝要素を足す）を出す
+ * - Tab で候補を選ぶと、本文の中にうすい色で「お試し表示」する
+ * - Enter で決定、Esc でやめる、入れ替えキー（初期は Ctrl+R）で別の候補に入れ替える
+ * - 設定画面で、候補を出すタイミングや入れ替えキーを変える
  */
 
 (() => {
   const api = window.lightwriter;
+  const IS_MAC = /Mac/i.test(navigator.platform);
 
+  const wrap = document.getElementById('editor-wrap');
   const editor = document.getElementById('editor');
-  const panel = document.getElementById('suggest-panel');
+  const mirror = document.getElementById('mirror');
+  const popup = document.getElementById('suggest-popup');
   const analysisLabel = document.getElementById('suggest-analysis');
+  const keysLabel = document.getElementById('suggest-keys');
+  const noteLabel = document.getElementById('suggest-note');
   const replaceList = document.getElementById('replace-list');
   const addList = document.getElementById('add-list');
   const charCount = document.getElementById('char-count');
@@ -23,16 +29,20 @@
   const settingsDialog = document.getElementById('settings-dialog');
   const settingsForm = document.getElementById('settings-form');
   const settingsCancel = document.getElementById('settings-cancel');
+  const keyInput = settingsForm.elements.reshuffleKey;
+  const keyHelp = document.getElementById('key-help');
   const dbInfo = document.getElementById('db-info');
 
   const STORAGE_KEY = 'lightwriter:draft';
   const CONTEXT_LENGTH = 2000; // 問い合わせに使う「カーソルより前」の文字数
   const TERMINATOR_RE = /[。！？!?][」』）)”]*$/;
+  const RESERVED_SHORTCUTS = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z'];
+  const KEY_HELP_TEXT = keyHelp.textContent;
 
-  let settings = { triggerMode: 'auto', maxCandidates: 3, fontSize: 18 };
+  let settings = { triggerMode: 'auto', maxCandidates: 3, fontSize: 18, reshuffleKey: 'Mod+R' };
 
   // 今出している候補の情報
-  // { sentence, start, end, insertAt, candidates: [{ kind, record }], selected }
+  // { sentence, start, end, insertAt, candidates: [{ kind, record }], selected, page, canShuffle, result }
   let current = null;
   let requestId = 0;
   let lastAutoTriggerAt = -1;
@@ -52,8 +62,31 @@
     charCount.textContent = `${editor.value.replace(/\s/g, '').length.toLocaleString()} 文字`;
   }
 
-  // ---------- STEP2：「。」で文の終わりを見つける ----------
-  editor.addEventListener('compositionstart', () => { composing = true; });
+  // ---------- キーの名前 ----------
+  // 設定には「Mod+R」のように保存し、画面では Ctrl+R（Mac は Cmd+R）と表示する
+  function keyLabel(shortcut) {
+    return String(shortcut).replace('Mod', IS_MAC ? 'Cmd' : 'Ctrl');
+  }
+
+  // キーボードの操作を「Mod+Shift+R」のような形の文字に直す
+  function shortcutFromEvent(event) {
+    let key = null;
+    if (/^Key[A-Z]$/.test(event.code)) key = event.code.slice(3);
+    else if (/^Digit[0-9]$/.test(event.code)) key = event.code.slice(5);
+    if (!key) return null;
+    const parts = [];
+    if (event.ctrlKey || event.metaKey) parts.push('Mod');
+    if (event.altKey) parts.push('Alt');
+    if (event.shiftKey) parts.push('Shift');
+    parts.push(key);
+    return parts.join('+');
+  }
+
+  // ---------- 文の終わりを見つける ----------
+  editor.addEventListener('compositionstart', () => {
+    composing = true;
+    hidePopup();
+  });
   editor.addEventListener('compositionend', () => {
     composing = false;
     onTextChanged(true);
@@ -67,7 +100,7 @@
   function onTextChanged(typed) {
     updateCharCount();
     scheduleSave();
-    hidePanel();
+    hidePopup();
 
     if (settings.triggerMode !== 'auto' || !typed || applying) return;
     const pos = editor.selectionStart;
@@ -75,12 +108,12 @@
     const before = editor.value.slice(0, pos);
     if (TERMINATOR_RE.test(before) && pos !== lastAutoTriggerAt) {
       lastAutoTriggerAt = pos;
-      requestSuggestions();
+      requestSuggestions(0);
     }
   }
 
   // ---------- 候補の問い合わせ ----------
-  async function requestSuggestions() {
+  async function requestSuggestions(page) {
     const pos = editor.selectionStart;
     const text = editor.value.slice(Math.max(0, pos - CONTEXT_LENGTH), pos);
     const offset = pos - text.length; // text が文章全体のどこから始まるか
@@ -88,7 +121,8 @@
 
     let result;
     try {
-      result = await api.analyze(text);
+      // 文章全体も渡して、すでに使っている表現を候補から外してもらう
+      result = await api.analyze(text, editor.value, page);
     } catch (err) {
       console.error('候補の取得に失敗しました', err);
       return;
@@ -104,18 +138,33 @@
       ...result.additions.map((record) => ({ kind: 'add', record })),
     ];
 
-    current = { sentence: result.sentence, start, end, insertAt: pos, candidates, selected: -1 };
-    renderPanel(result);
+    current = {
+      sentence: result.sentence,
+      start,
+      end,
+      insertAt: pos,
+      candidates,
+      selected: -1,
+      page,
+      canShuffle: result.canShuffle,
+      result,
+    };
+    renderPopup();
   }
 
-  // ---------- STEP5：2 段の候補パネル ----------
-  function renderPanel(result) {
+  // ---------- 候補の吹き出し ----------
+  function renderPopup() {
+    const { result } = current;
     const topics = result.topics.length > 0 ? result.topics.slice(0, 2).join('・') : '判定できませんでした';
-    analysisLabel.textContent = `テーマ：${topics}　／　カテゴリー：${result.category || '—'}`;
+    // 右上に、判定したテーマとカテゴリーを小さく出す
+    analysisLabel.textContent = `${topics} ／ ${result.category || '—'}`;
+    keysLabel.textContent = `Tab 選ぶ・Enter 決定・Esc 閉じる・${keyLabel(settings.reshuffleKey)} 入れ替え`;
 
-    fillList(replaceList, 'replace', '近い言い換えが見つかりませんでした');
-    fillList(addList, 'add', '足せそうな要素が見つかりませんでした');
-    panel.hidden = false;
+    fillList(replaceList, 'replace', '使える言い換えがありません');
+    fillList(addList, 'add', '足せそうな要素がありません');
+    noteLabel.hidden = true;
+    popup.hidden = false;
+    updatePreview();
   }
 
   function fillList(listEl, kind, emptyText) {
@@ -153,38 +202,138 @@
   }
 
   function updateSelection() {
-    for (const li of panel.querySelectorAll('.candidate')) {
+    for (const li of popup.querySelectorAll('.candidate')) {
       const selected = Number(li.dataset.index) === current.selected;
       li.classList.toggle('selected', selected);
       if (selected) li.scrollIntoView({ block: 'nearest' });
     }
+    updatePreview();
   }
 
-  function hidePanel() {
+  function hidePopup() {
     current = null;
-    panel.hidden = true;
+    popup.hidden = true;
+    clearPreview();
   }
+
+  function showNote(text) {
+    noteLabel.textContent = text;
+    noteLabel.hidden = false;
+  }
+
+  // ---------- 鏡（ミラー）：位置の計算とお試し表示 ----------
+  // 本文と同じ文字組みの見えない層に文章を写し、目印（マーカー）の位置を測る
+
+  function marker() {
+    const span = document.createElement('span');
+    span.textContent = '​'; // 幅のない文字。位置を測るためだけに置く
+    return span;
+  }
+
+  function ghostSpan(kind, text) {
+    const span = document.createElement('span');
+    span.className = `ghost ${kind}`;
+    span.textContent = text;
+    return span;
+  }
+
+  /**
+   * 鏡に文章を写す
+   * @param {{ kind: string, text: string } | null} ghost お試し表示する候補
+   * @returns {{ top: HTMLElement, bottom: HTMLElement }} 吹き出しの位置合わせに使う目印
+   */
+  function renderMirror(ghost) {
+    const value = editor.value;
+    const { start, end, insertAt } = current;
+    const top = marker();
+    const bottom = marker();
+    let nodes;
+
+    if (ghost && ghost.kind === 'replace') {
+      // 言い換え：書いた一文の代わりに、候補をうすく表示
+      nodes = [value.slice(0, start), top, ghostSpan('replace', ghost.text), bottom, value.slice(end)];
+    } else if (ghost && ghost.kind === 'add') {
+      // 要素を足す：書いた一文のうしろに、候補をうすく表示
+      nodes = [value.slice(0, start), top, value.slice(start, insertAt), ghostSpan('add', ghost.text), bottom, value.slice(insertAt)];
+    } else {
+      nodes = [value.slice(0, start), top, value.slice(start, insertAt), bottom, value.slice(insertAt)];
+    }
+    // 最後が改行だと高さが測れないので、幅のない文字を足しておく
+    nodes.push('​');
+    mirror.replaceChildren(...nodes);
+    mirror.scrollTop = editor.scrollTop;
+    return { top, bottom };
+  }
+
+  // 選んでいる候補をお試し表示し、吹き出しの位置を合わせる
+  function updatePreview() {
+    if (!current) return;
+    const selected = current.selected >= 0 ? current.candidates[current.selected] : null;
+    const ghost = selected ? { kind: selected.kind, text: selected.record.text } : null;
+    const markers = renderMirror(ghost);
+
+    mirror.classList.toggle('show', Boolean(ghost));
+    editor.classList.toggle('previewing', Boolean(ghost));
+    positionPopup(markers);
+  }
+
+  function clearPreview() {
+    mirror.classList.remove('show');
+    editor.classList.remove('previewing');
+  }
+
+  // 吹き出しを「文のすぐ下」に置く。下にはみ出すなら「文の上」に置く
+  function positionPopup({ top, bottom }) {
+    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || settings.fontSize * 2;
+    const scroll = editor.scrollTop;
+    const halfLeading = (lineHeight - bottom.offsetHeight) / 2;
+
+    const lineBottom = bottom.offsetTop - halfLeading + lineHeight - scroll;
+    const lineTop = top.offsetTop - halfLeading - scroll;
+    const wrapWidth = wrap.clientWidth;
+    const wrapHeight = wrap.clientHeight;
+    const popupWidth = popup.offsetWidth;
+    const popupHeight = popup.offsetHeight;
+    const gap = 4;
+
+    let y = lineBottom + gap;
+    if (y + popupHeight > wrapHeight - 8) {
+      const above = lineTop - popupHeight - gap;
+      y = above >= 8 ? above : Math.max(8, wrapHeight - popupHeight - 8);
+    }
+    let x = bottom.offsetLeft - 24;
+    x = Math.min(x, wrapWidth - popupWidth - 8);
+    x = Math.max(x, 8);
+
+    popup.style.left = `${Math.round(x)}px`;
+    popup.style.top = `${Math.round(y)}px`;
+  }
+
+  editor.addEventListener('scroll', () => {
+    mirror.scrollTop = editor.scrollTop;
+    if (current) updatePreview();
+  });
+  window.addEventListener('resize', () => {
+    if (current) updatePreview();
+  });
 
   // ---------- 候補を文章に反映する ----------
   function applySelected() {
     if (!current || current.selected < 0) return;
     const { kind, record } = current.candidates[current.selected];
-    const value = editor.value;
+    const { start, end, insertAt, sentence } = current;
+    hidePopup();
 
     // 候補を出したあとに文章が変わっていたら、安全のため反映しない
-    if (value.slice(current.start, current.end) !== current.sentence) {
-      hidePanel();
-      return;
-    }
+    if (editor.value.slice(start, end) !== sentence) return;
 
     if (kind === 'replace') {
       // 上段：書いた一文を言い換えに置き換える
-      replaceRange(current.start, current.end, record.text);
+      replaceRange(start, end, record.text);
     } else {
       // 下段：書いた一文のうしろに、別の要素の一文を足す
-      replaceRange(current.insertAt, current.insertAt, record.text);
+      replaceRange(insertAt, insertAt, record.text);
     }
-    hidePanel();
   }
 
   // 「元に戻す（Ctrl+Z）」が効くように、ブラウザーの入力機能を使って書きかえる
@@ -209,11 +358,23 @@
     // 手動モードの呼び出し：Ctrl+Enter（Mac は Cmd+Enter）
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      requestSuggestions();
+      requestSuggestions(0);
       return;
     }
 
-    if (current && !panel.hidden) {
+    // 入れ替えキー：吹き出しが出ているときだけ、別の候補に入れ替える
+    if (shortcutFromEvent(event) === settings.reshuffleKey) {
+      event.preventDefault();
+      if (!current || popup.hidden) return;
+      if (!current.canShuffle) {
+        showNote('ほかの候補はもうありません');
+        return;
+      }
+      requestSuggestions(current.page + 1);
+      return;
+    }
+
+    if (current && !popup.hidden) {
       if (event.key === 'Tab') {
         event.preventDefault();
         const n = current.candidates.length;
@@ -232,13 +393,18 @@
         return;
       }
       if (event.key === 'Escape') {
+        // お試し表示も消えて、元の文章のまま
         event.preventDefault();
-        hidePanel();
+        hidePopup();
         return;
+      }
+      // 矢印キーなどでカーソルを動かしたら閉じる
+      if (event.key.startsWith('Arrow') || event.key === 'Home' || event.key === 'End') {
+        hidePopup();
       }
     }
 
-    // パネルが出ていないときの Tab は、全角スペース（字下げ）を入れる
+    // 吹き出しが出ていないときの Tab は、全角スペース（字下げ）を入れる
     if (event.key === 'Tab' && !event.shiftKey) {
       event.preventDefault();
       replaceRange(editor.selectionStart, editor.selectionEnd, '　');
@@ -246,21 +412,44 @@
   });
 
   // カーソルをクリックで動かしたら候補は閉じる
-  editor.addEventListener('mousedown', () => hidePanel());
+  editor.addEventListener('mousedown', () => hidePopup());
 
-  // ---------- STEP6：設定 ----------
+  // ---------- 設定 ----------
   function applySettings(next) {
     settings = next;
     document.documentElement.style.setProperty('--editor-font-size', `${settings.fontSize}px`);
     modeLabel.textContent = settings.triggerMode === 'auto'
       ? '自動：「。」で候補'
-      : '手動：Ctrl+Enter で候補';
+      : `手動：${IS_MAC ? 'Cmd' : 'Ctrl'}+Enter で候補`;
+    hidePopup();
   }
+
+  // 入れ替えキーの欄：クリックしてからキーを押すと、その組み合わせになる
+  keyInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab' || event.key === 'Escape') return; // 移動・閉じるはふつうに使う
+    event.preventDefault();
+    const shortcut = shortcutFromEvent(event);
+    if (!shortcut) return; // Ctrl だけ押した途中などは無視
+    if (!shortcut.startsWith('Mod+') && !shortcut.includes('Alt+')) {
+      keyHelp.textContent = `${IS_MAC ? 'Cmd' : 'Ctrl'} か Alt といっしょに押してください。`;
+      return;
+    }
+    if (RESERVED_SHORTCUTS.includes(shortcut)) {
+      keyHelp.textContent = `${keyLabel(shortcut)} はコピーや元に戻すで使うので選べません。`;
+      return;
+    }
+    keyInput.dataset.value = shortcut;
+    keyInput.value = keyLabel(shortcut);
+    keyHelp.textContent = KEY_HELP_TEXT;
+  });
 
   settingsButton.addEventListener('click', async () => {
     settingsForm.elements.triggerMode.value = settings.triggerMode;
     settingsForm.elements.maxCandidates.value = String(settings.maxCandidates);
     settingsForm.elements.fontSize.value = String(settings.fontSize);
+    keyInput.dataset.value = settings.reshuffleKey;
+    keyInput.value = keyLabel(settings.reshuffleKey);
+    keyHelp.textContent = KEY_HELP_TEXT;
     try {
       const info = await api.getDatabaseInfo();
       dbInfo.textContent = `表現データベース：${info.topics} テーマ／${info.records} 件`;
@@ -278,6 +467,7 @@
       triggerMode: form.triggerMode.value,
       maxCandidates: Number(form.maxCandidates.value),
       fontSize: Number(form.fontSize.value),
+      reshuffleKey: keyInput.dataset.value,
     });
     applySettings(saved);
     editor.focus();
