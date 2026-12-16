@@ -13,10 +13,13 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const { loadDatabase } = require('../core/database');
 const { extractLastSentence } = require('../core/sentence');
 const { suggest } = require('../core/suggester');
+const { findUsedIds } = require('../core/usage');
 const { createSettingsStore } = require('./settings');
 
 // 画面から受け取る文章の長さの上限（大きすぎるデータで固まらないように）
 const MAX_INPUT_LENGTH = 2000;
+const MAX_FULL_TEXT_LENGTH = 2_000_000;
+const MAX_PAGE = 1000;
 
 let db;
 let settingsStore;
@@ -57,10 +60,16 @@ function registerIpc() {
     const found = extractLastSentence(text);
     if (!found) return null;
 
+    // 文章全体から「使用済みの表現」を探して、候補から外す
+    const fullText = typeof payload.fullText === 'string' ? payload.fullText.slice(0, MAX_FULL_TEXT_LENGTH) : '';
+    const page = Number.isInteger(payload.page) ? Math.min(Math.max(payload.page, 0), MAX_PAGE) : 0;
+
     const settings = settingsStore.load();
     const result = suggest(found.sentence, db, {
       maxReplacements: settings.maxCandidates,
       maxAdditions: settings.maxCandidates,
+      page,
+      exclude: findUsedIds(fullText, db),
     });
 
     return {
@@ -72,6 +81,7 @@ function registerIpc() {
       category: result.analysis.category,
       replacements: result.replacements,
       additions: result.additions,
+      canShuffle: result.canShuffle,
     };
   });
 

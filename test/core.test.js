@@ -78,6 +78,47 @@ test('設定はおかしな値を受けつけない', () => {
     triggerMode: 'auto',
     maxCandidates: 6,
     fontSize: 18,
+    reshuffleKey: 'Mod+R',
   });
   assert.equal(sanitize({ triggerMode: 'manual' }).triggerMode, 'manual');
+});
+
+// ---------- 調整段階 ----------
+const { findUsedIds } = require('../src/core/usage');
+const { isValidShortcut } = require('../src/main/settings');
+
+test('文章の中にある表現は「使用済み」、消すと「未使用」に戻る', () => {
+  const rec = db.find('雨', '聴覚')[0];
+  const used = findUsedIds(`夜になった。${rec.text}`, db);
+  assert.ok(used.has(rec.id));
+  assert.equal(findUsedIds('夜になった。', db).has(rec.id), false);
+});
+
+test('使用済みの表現は候補にまったく出ない', () => {
+  const rec = db.find('雨', '聴覚')[0];
+  const exclude = findUsedIds(rec.text, db);
+  for (let page = 0; page < 5; page += 1) {
+    const r = suggest('雨の音が聞こえた。', db, { page, exclude });
+    const ids = [...r.replacements, ...r.additions].map((x) => x.id);
+    assert.ok(!ids.includes(rec.id), `page ${page}`);
+  }
+});
+
+test('同じ page なら同じ候補、page を進めると入れ替わる', () => {
+  const a = suggest('雨の音が聞こえた。', db, { maxReplacements: 2, page: 0 });
+  const b = suggest('雨の音が聞こえた。', db, { maxReplacements: 2, page: 0 });
+  const c = suggest('雨の音が聞こえた。', db, { maxReplacements: 2, page: 1 });
+  assert.deepEqual(a.replacements, b.replacements);
+  assert.notDeepEqual(a.replacements.map((x) => x.id), c.replacements.map((x) => x.id));
+  assert.notDeepEqual(a.additions.map((x) => x.id), c.additions.map((x) => x.id));
+  assert.equal(a.canShuffle, true);
+});
+
+test('入れ替えキーは安全な組み合わせだけ受けつける', () => {
+  assert.equal(isValidShortcut('Mod+R'), true);
+  assert.equal(isValidShortcut('Alt+Shift+N'), true);
+  assert.equal(isValidShortcut('R'), false); // 文字の入力とぶつかる
+  assert.equal(isValidShortcut('Mod+Z'), false); // 元に戻すとぶつかる
+  assert.equal(isValidShortcut('Mod+<script>'), false);
+  assert.equal(sanitize({ reshuffleKey: 'Shift+R' }).reshuffleKey, 'Mod+R');
 });

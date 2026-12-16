@@ -1,13 +1,16 @@
 'use strict';
 
 /**
- * 候補づくり（STEP4 → STEP5 へ渡すデータ）
+ * 候補づくり
  *
  * 読み取った結果をもとに、表現データベースから
  *   - replacements（言い換え）: 同じテーマ・同じカテゴリーの表現
  *   - additions（要素の追加）  : 同じテーマで「別のカテゴリー」の表現
  *     例）雨の「音」を書いた → 雨の「匂い」「肌ざわり」を足す提案
  * を選び出す。
+ *
+ * page を 1 つ進めると、別の表現に入れ替わる（Ctrl+R の入れ替え）。
+ * 同じ文・同じ page なら、いつも同じ候補になる。
  */
 
 const { analyze } = require('./analyzer');
@@ -21,46 +24,71 @@ const ADDITION_ORDER = ['嗅覚', '触覚', '視覚', '聴覚', '味覚', '感�
 /**
  * @param {string} sentence 判定する一文
  * @param {object} db loadDatabase() で読みこんだデータベース
- * @param {{ maxReplacements?: number, maxAdditions?: number }} [options]
+ * @param {{
+ *   maxReplacements?: number,
+ *   maxAdditions?: number,
+ *   page?: number,              // 入れ替えた回数
+ *   exclude?: Set<string>,      // 出さない表現の id（使用済み）
+ * }} [options]
  */
 function suggest(sentence, db, options = {}) {
   const maxReplacements = clampCount(options.maxReplacements);
   const maxAdditions = clampCount(options.maxAdditions);
+  const page = Number.isInteger(options.page) && options.page > 0 ? options.page : 0;
+  const exclude = options.exclude instanceof Set ? options.exclude : new Set();
   const analysis = analyze(sentence, db);
 
-  const result = { analysis, replacements: [], additions: [] };
+  const result = { analysis, replacements: [], additions: [], canShuffle: false };
   if (analysis.topics.length === 0) return result;
 
   const mainTopic = analysis.topics[0].topic;
   const category = analysis.category;
   const original = normalize(sentence);
+  const available = (topic, c) => db.find(topic, c).filter((r) => !exclude.has(r.id));
 
-  // 言い換え：同じテーマ・同じカテゴリー（書いた文とまったく同じものは除く）
-  result.replacements = db
-    .find(mainTopic, category)
-    .filter((r) => normalize(r.text) !== original)
-    .slice(0, maxReplacements);
+  // 言い換え：同じテーマ・同じカテゴリー（書いた文とまったく同じもの・使用済みは除く）
+  const replacePool = available(mainTopic, category).filter((r) => normalize(r.text) !== original);
+  result.replacements = rotate(replacePool, page * maxReplacements, maxReplacements);
+  if (replacePool.length > maxReplacements) result.canShuffle = true;
 
   // 要素の追加：同じテーマで、ほかのカテゴリーから 1 件ずつ順番に選ぶ
   const others = [
     ...ADDITION_ORDER.filter((c) => db.categories.includes(c)),
     ...db.categories.filter((c) => !ADDITION_ORDER.includes(c)),
   ].filter((c) => c !== category);
+
   const additions = [];
   for (const c of others) {
     if (additions.length >= maxAdditions) break;
-    const first = db.find(mainTopic, c)[0];
-    if (first) additions.push(first);
+    const pool = available(mainTopic, c);
+    if (pool.length === 0) continue;
+    if (pool.length > 1) result.canShuffle = true;
+    additions.push(pool[page % pool.length]);
   }
 
   // 2 つめのテーマがあれば、そこからも 1 件まぜる（例：雨＋悲しみ）
   if (analysis.topics.length > 1 && additions.length > 1) {
-    const second = db.find(analysis.topics[1].topic, category)[0] || db.find(analysis.topics[1].topic)[0];
-    if (second) additions[additions.length - 1] = second;
+    const secondTopic = analysis.topics[1].topic;
+    const pool = available(secondTopic, category).length > 0
+      ? available(secondTopic, category)
+      : available(secondTopic);
+    if (pool.length > 0) {
+      if (pool.length > 1) result.canShuffle = true;
+      additions[additions.length - 1] = pool[page % pool.length];
+    }
   }
   result.additions = additions;
 
   return result;
+}
+
+/** 配列を start の位置からぐるっと回して count 件取り出す（重複はしない） */
+function rotate(list, start, count) {
+  if (list.length === 0) return [];
+  const n = Math.min(count, list.length);
+  const out = [];
+  for (let i = 0; i < n; i += 1) out.push(list[(start + i) % list.length]);
+  return out;
 }
 
 function clampCount(value) {

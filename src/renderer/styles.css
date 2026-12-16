@@ -68,47 +68,91 @@ body {
   min-height: 0;
 }
 
-.editor {
+/* エディターと鏡（ミラー）は、まったく同じ位置・文字組みで重ねる */
+.editor-wrap {
+  position: relative;
   flex: 1;
   width: 100%;
   max-width: 860px;
   margin: 0 auto;
+  min-height: 0;
+}
+
+.editor-text {
+  position: absolute;
+  inset: 0;
+  margin: 0;
   padding: 32px 40px;
   border: none;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--text);
   font: inherit;
   font-size: var(--editor-font-size);
   line-height: 2;
   letter-spacing: 0.03em;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow-y: scroll;
+  overflow-x: hidden;
 }
+.editor-text::-webkit-scrollbar { width: 10px; }
+.editor-text::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
 
-/* ---- 候補パネル ---- */
-.suggest-panel {
-  border-top: 1px solid var(--line);
-  background: var(--bg-soft);
-  padding: 10px 16px 14px;
-  max-height: 45vh;
+.editor {
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+}
+/* お試し表示中は、本文を透明にして鏡のほうを見せる */
+.editor.previewing { color: transparent; caret-color: transparent; }
+
+.mirror {
+  pointer-events: none;
+  visibility: hidden;
+  color: var(--text);
+}
+.mirror.show { visibility: visible; }
+.mirror .ghost { opacity: 0.55; border-radius: 3px; }
+.mirror .ghost.replace { color: var(--replace); background: var(--replace-bg); }
+.mirror .ghost.add { color: var(--add); background: var(--add-bg); }
+
+/* ---- 候補の吹き出し ---- */
+.popup {
+  position: absolute;
+  z-index: 10;
+  width: min(560px, calc(100% - 16px));
+  max-height: 42vh;
   overflow-y: auto;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  padding: 8px 10px 10px;
+  font-size: 15px;
 }
-.suggest-panel[hidden] { display: none; }
+.popup[hidden] { display: none; }
 
-.suggest-head {
+.popup-head {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   font-family: system-ui, sans-serif;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.popup-head .analysis { white-space: nowrap; }
+
+.popup-note {
+  font-family: system-ui, sans-serif;
   font-size: 12px;
   color: var(--muted);
-  margin-bottom: 8px;
+  margin-top: 6px;
 }
 
 .suggest-section {
   border-left: 4px solid;
   border-radius: 4px;
-  padding: 6px 10px;
+  padding: 4px 8px;
   margin-top: 6px;
 }
 .suggest-section.replace { border-color: var(--replace); background: var(--replace-bg); }
@@ -116,9 +160,9 @@ body {
 
 .section-title {
   font-family: system-ui, sans-serif;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: bold;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 .replace .section-title { color: var(--replace); }
 .add .section-title { color: var(--add); }
@@ -130,7 +174,7 @@ body {
 }
 
 .candidate {
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: 4px;
   cursor: pointer;
   line-height: 1.7;
@@ -149,7 +193,7 @@ body {
 .empty {
   font-size: 13px;
   color: var(--muted);
-  padding: 4px 8px;
+  padding: 3px 8px;
 }
 
 /* ---- 設定画面 ---- */
@@ -176,4 +220,16 @@ body {
   border-radius: 4px;
   padding: 2px 6px;
 }
+.settings .small { font-size: 12px; margin: 0 0 8px; }
+.settings input.key-input {
+  width: 140px;
+  text-align: center;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.settings input.key-input:focus { outline: 2px solid var(--replace); }
 .settings .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
