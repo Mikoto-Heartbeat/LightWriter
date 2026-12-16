@@ -1,0 +1,100 @@
+'use strict';
+
+/**
+ * メインプロセス（STEP1）
+ *
+ * Electron アプリの「本体」。ウィンドウを開き、
+ * 画面（レンダラー）からの問い合わせに答える係。
+ * 表現データベースの検索や設定の保存はここで行う。
+ */
+
+const path = require('path');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { loadDatabase } = require('../core/database');
+const { extractLastSentence } = require('../core/sentence');
+const { suggest } = require('../core/suggester');
+const { createSettingsStore } = require('./settings');
+
+// 画面から受け取る文章の長さの上限（大きすぎるデータで固まらないように）
+const MAX_INPUT_LENGTH = 2000;
+
+let db;
+let settingsStore;
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    minWidth: 640,
+    minHeight: 480,
+    title: 'ライトライター',
+    backgroundColor: '#1e1f24',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload.js'),
+      // ↓ 安全のための設定：画面側からパソコンの中身に直接さわれないようにする
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  win.removeMenu();
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+
+  // 画面が外部のページへ移動したり、新しいウィンドウを勝手に開いたりしないようにする
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+function registerIpc() {
+  // 文章を受け取り、最後の一文を取り出して候補を返す
+  ipcMain.handle('lw:analyze', (_event, payload) => {
+    const text = payload && typeof payload.text === 'string' ? payload.text.slice(-MAX_INPUT_LENGTH) : '';
+    const found = extractLastSentence(text);
+    if (!found) return null;
+
+    const settings = settingsStore.load();
+    const result = suggest(found.sentence, db, {
+      maxReplacements: settings.maxCandidates,
+      maxAdditions: settings.maxCandidates,
+    });
+
+    return {
+      sentence: found.sentence,
+      // 受け取った text の末尾から数えた位置で返す（画面側で場所を計算しやすいように）
+      startFromEnd: text.length - found.start,
+      endFromEnd: text.length - found.end,
+      topics: result.analysis.topics.map((t) => t.topic),
+      category: result.analysis.category,
+      replacements: result.replacements,
+      additions: result.additions,
+    };
+  });
+
+  ipcMain.handle('lw:settings:get', () => settingsStore.load());
+  ipcMain.handle('lw:settings:set', (_event, next) => settingsStore.save(next));
+  ipcMain.handle('lw:db:info', () => ({
+    topics: db.topics.length,
+    records: db.records.length,
+    categories: db.categories,
+  }));
+}
+
+app.whenReady().then(() => {
+  db = loadDatabase();
+  settingsStore = createSettingsStore(app.getPath('userData'));
+  registerIpc();
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

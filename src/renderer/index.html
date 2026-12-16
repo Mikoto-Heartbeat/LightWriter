@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <!-- 安全のため、このアプリの中のファイル以外は読みこまない -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>ライトライター</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="toolbar">
+    <h1 class="logo">ライトライター</h1>
+    <span id="mode-label" class="chip"></span>
+    <span class="spacer"></span>
+    <span id="char-count" class="muted">0 文字</span>
+    <button id="settings-button" type="button" class="button">設定</button>
+  </header>
+
+  <main class="workspace">
+    <textarea id="editor" class="editor" spellcheck="false"
+      placeholder="ここに文章を書いてください。&#10;「。」で文を終えると、描写の候補が下に出てきます。"></textarea>
+
+    <!-- 候補パネル（STEP5）：上段＝言い換え、下段＝要素の追加 -->
+    <section id="suggest-panel" class="suggest-panel" hidden aria-live="polite">
+      <div class="suggest-head">
+        <span id="suggest-analysis" class="analysis"></span>
+        <span class="keys">Tab / Shift+Tab：選ぶ　Enter：決定　Esc：閉じる</span>
+      </div>
+      <div class="suggest-section replace">
+        <div class="section-title">言い換え</div>
+        <ol id="replace-list" class="candidate-list"></ol>
+      </div>
+      <div class="suggest-section add">
+        <div class="section-title">要素を足す</div>
+        <ol id="add-list" class="candidate-list"></ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- 設定画面（STEP6） -->
+  <dialog id="settings-dialog" class="settings">
+    <form id="settings-form" method="dialog">
+      <h2>設定</h2>
+
+      <fieldset>
+        <legend>候補を出すタイミング</legend>
+        <label><input type="radio" name="triggerMode" value="auto"> 「。」を打ったら自動で出す</label>
+        <label><input type="radio" name="triggerMode" value="manual"> 自分で呼び出す（Ctrl+Enter ／ Mac は Cmd+Enter）</label>
+      </fieldset>
+
+      <label class="row">1 段に出す候補の数
+        <input type="number" name="maxCandidates" min="1" max="6" step="1">
+      </label>
+
+      <label class="row">文字の大きさ
+        <input type="number" name="fontSize" min="12" max="32" step="1">
+      </label>
+
+      <p id="db-info" class="muted"></p>
+
+      <div class="actions">
+        <button type="button" id="settings-cancel" class="button">やめる</button>
+        <button type="submit" value="save" class="button primary">保存する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

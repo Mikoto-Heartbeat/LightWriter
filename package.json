@@ -1,0 +1,23 @@
+{
+  "name": "lightwriter",
+  "version": "0.1.0",
+  "description": "小説の描写をサポートするエディター",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mikoto-Heartbeat/LightWriter.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/Mikoto-Heartbeat/LightWriter/issues"
+  },
+  "homepage": "https://github.com/Mikoto-Heartbeat/LightWriter#readme",
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "private": true
+}
