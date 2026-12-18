@@ -37,9 +37,16 @@
   const bouquetSvg = document.getElementById('bouquet-svg');
   const bouquetCount = document.getElementById('bouquet-count');
   const Bloom = window.LightWriterBloom;
+  const Stats = window.LightWriterStats;
+  const statsDialog = document.getElementById('stats-dialog');
+  const statsToday = document.getElementById('stats-today');
+  const statsTotal = document.getElementById('stats-total');
+  const statsDays = document.getElementById('stats-days');
+  const statsChart = document.getElementById('stats-chart');
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const STORAGE_KEY = 'lightwriter:draft';
+  const STATS_KEY = 'lightwriter:stats';
   const CONTEXT_LENGTH = 2000; // 問い合わせに使う「カーソルより前」の文字数
   const TERMINATOR_RE = /[。！？!?][」』）)”]*$/;
   const RESERVED_SHORTCUTS = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Mod+S'];
@@ -62,8 +69,61 @@
   let saveTimer = null;
   function scheduleSave() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => localStorage.setItem(STORAGE_KEY, editor.value), 400);
+    saveTimer = setTimeout(() => {
+      localStorage.setItem(STORAGE_KEY, editor.value);
+      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    }, 400);
   }
+
+  // ---------- 書いた文字数の記録（提案G） ----------
+  let stats = Stats.loadStats(localStorage.getItem(STATS_KEY), countChars());
+
+  function recordStats(chars) {
+    stats = Stats.recordChars(stats, Stats.dayKey(new Date()), chars);
+  }
+
+  function openStats() {
+    recordStats(countChars());
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    const key = Stats.dayKey(new Date());
+    statsToday.textContent = `${Stats.todayChars(stats, key).toLocaleString()} 字`;
+    statsTotal.textContent = `${Stats.totalChars(stats).toLocaleString()} 字`;
+    statsDays.textContent = `${Stats.writingDays(stats).toLocaleString()} 日`;
+
+    // この 7 日間の棒グラフ
+    const days = Stats.recentDays(stats, new Date(), 7);
+    const max = Math.max(1, ...days.map((d) => d.chars));
+    const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+    statsChart.replaceChildren(...days.map((d, i) => {
+      const col = document.createElement('div');
+      col.className = i === days.length - 1 ? 'bar-col today' : 'bar-col';
+      col.title = `${d.date.getMonth() + 1}/${d.date.getDate()}：${d.chars.toLocaleString()} 字`;
+      const value = document.createElement('span');
+      value.className = 'bar-value';
+      value.textContent = d.chars > 0 ? d.chars.toLocaleString() : '';
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      bar.style.height = `${Math.round((d.chars / max) * 100)}%`;
+      const label = document.createElement('span');
+      label.className = 'bar-label';
+      label.textContent = i === days.length - 1 ? '今日' : weekdays[d.date.getDay()];
+      const track = document.createElement('div');
+      track.className = 'bar-track';
+      track.append(bar);
+      col.append(value, track, label);
+      return col;
+    }));
+    statsDialog.showModal();
+  }
+
+  charCount.addEventListener('click', openStats);
+  bouquet.addEventListener('click', openStats);
+  statsDialog.addEventListener('close', () => editor.focus());
+  // アプリを閉じるときも、下書きと記録を保存しておく
+  window.addEventListener('beforeunload', () => {
+    localStorage.setItem(STORAGE_KEY, editor.value);
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  });
 
   function countChars() {
     return editor.value.replace(/\s/g, '').length;
@@ -72,6 +132,7 @@
   function updateCharCount() {
     const chars = countChars();
     charCount.textContent = `${chars.toLocaleString()} 文字`;
+    recordStats(chars);
     updateBouquet(chars);
   }
 

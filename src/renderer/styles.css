@@ -70,7 +70,8 @@ html, body {
 :root[data-theme="paper"] .popup { box-shadow: 0 8px 24px rgba(60, 40, 30, 0.16); }
 :root[data-theme="paper"] .candidate:hover { background: rgba(0, 0, 0, 0.04); }
 :root[data-theme="paper"] .settings::backdrop { background: rgba(60, 50, 40, 0.3); }
-:root[data-theme="paper"] .toast { color: #fffaf0; }
+:root[data-theme="paper"] .toast,
+:root[data-theme="paper"] .button.primary { color: #fffaf0; }
 
 body {
   display: flex;
@@ -343,6 +344,9 @@ body {
   opacity: 0.92;
 }
 .bouquet[hidden] { display: none; }
+/* 花そのものと数字だけはクリックできる（押すと書いた文字数の記録が開く） */
+.bouquet .bloom, .bouquet-count { pointer-events: auto; cursor: pointer; }
+.bouquet .bloom:hover { filter: brightness(1.15); }
 .bouquet svg { display: block; overflow: visible; }
 .bouquet-count {
   position: absolute;
@@ -366,3 +370,78 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .bloom.new { animation: none; }
 }
+
+/* ---- 上の「〇文字」：押すと記録が開く ---- */
+.link-button {
+  font: inherit;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.link-button:hover { color: var(--text); text-decoration: underline; text-decoration-color: var(--gold); }
+
+/* ---- 書いた文字数の記録（提案G） ---- */
+.stats {
+  background: var(--bg-soft);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px 24px 16px;
+  width: min(420px, 90vw);
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(233, 207, 142, 0.15);
+}
+.stats::backdrop { background: rgba(7, 11, 31, 0.6); }
+:root[data-theme="paper"] .stats::backdrop { background: rgba(60, 50, 40, 0.3); }
+.stats h2 {
+  margin: 0 0 14px;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+  font-weight: normal;
+  font-size: 17px;
+  letter-spacing: 0.12em;
+}
+.stats-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.stats-numbers div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  text-align: center;
+}
+.stats-numbers dt { font-size: 11px; color: var(--muted); }
+.stats-numbers dd {
+  margin: 4px 0 0;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+  font-size: 20px;
+  color: var(--add);
+}
+.stats-chart-title { font-size: 11px; margin-bottom: 6px; }
+.stats-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  height: 130px;
+  margin-bottom: 10px;
+}
+.bar-col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.bar-value { font-size: 10px; color: var(--muted); height: 12px; white-space: nowrap; }
+.bar-track { flex: 1; width: 60%; display: flex; align-items: flex-end; }
+.bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 1px 1px;
+  background: linear-gradient(to top, var(--wine), var(--add));
+  opacity: 0.75;
+}
+.bar-col.today .bar { opacity: 1; box-shadow: 0 0 10px rgba(224, 112, 143, 0.45); }
+.bar-label { font-size: 11px; color: var(--muted); }
+.bar-col.today .bar-label { color: var(--text); }
+.stats .small { font-size: 11px; margin: 0 0 10px; }
+.stats .actions { display: flex; justify-content: flex-end; }
