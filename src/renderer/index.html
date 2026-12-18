@@ -76,6 +76,23 @@
       </label>
       <p id="key-help" class="muted small">欄をクリックしてキーを押すと変わります（Ctrl／Cmd か Alt と、英数字の組み合わせ）。</p>
 
+      <fieldset>
+        <legend>画面の色</legend>
+        <label><input type="radio" name="theme" value="night"> 夜空（暗い画面）</label>
+        <label><input type="radio" name="theme" value="paper"> 明るい紙（白っぽい画面）</label>
+      </fieldset>
+
+      <label class="row">花が咲く文字数
+        <select name="bloomEvery">
+          <option value="0">咲かせない</option>
+          <option value="500">500 字ごと</option>
+          <option value="1000">1,000 字ごと</option>
+          <option value="2000">2,000 字ごと</option>
+          <option value="5000">5,000 字ごと</option>
+        </select>
+      </label>
+      <p class="muted small">書いた文字数が区切りに届くたび、右下にワインレッドの花が一輪咲きます。</p>
+
       <label class="row">文字の大きさ
         <input type="number" name="fontSize" min="12" max="32" step="1">
       </label>
@@ -89,9 +106,29 @@
     </form>
   </dialog>
 
+  <!-- 文字数で咲く花束（右下）。花の形は下の defs を使って renderer.js が描く -->
+  <div id="bouquet" class="bouquet" aria-hidden="true" hidden>
+    <svg id="bouquet-svg" viewBox="0 0 160 130" width="160" height="130">
+      <defs>
+        <radialGradient id="bloomPetal" cx="0.5" cy="0.95" r="1">
+          <stop offset="0" stop-color="#f6c9d2"/>
+          <stop offset="0.35" stop-color="#c2324f"/>
+          <stop offset="0.75" stop-color="#8e1430"/>
+          <stop offset="1" stop-color="#5a0a1f"/>
+        </radialGradient>
+        <filter id="bloomInk" x="-30%" y="-30%" width="160%" height="160%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="n"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+      </defs>
+    </svg>
+    <span id="bouquet-count" class="bouquet-count"></span>
+  </div>
+
   <!-- 「保存しました」などの小さなお知らせ -->
   <div id="toast" class="toast" role="status" hidden></div>
 
+  <script src="bloom.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

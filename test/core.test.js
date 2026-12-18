@@ -80,6 +80,8 @@ test('設定はおかしな値を受けつけない', () => {
     fontSize: 18,
     reshuffleKey: 'Mod+R',
     genre: '',
+    theme: 'night',
+    bloomEvery: 1000,
   });
   assert.equal(sanitize({ triggerMode: 'manual' }).triggerMode, 'manual');
 });
