@@ -33,6 +33,11 @@
   const keyHelp = document.getElementById('key-help');
   const dbInfo = document.getElementById('db-info');
   const toast = document.getElementById('toast');
+  const bouquet = document.getElementById('bouquet');
+  const bouquetSvg = document.getElementById('bouquet-svg');
+  const bouquetCount = document.getElementById('bouquet-count');
+  const Bloom = window.LightWriterBloom;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
 
   const STORAGE_KEY = 'lightwriter:draft';
   const CONTEXT_LENGTH = 2000; // 問い合わせに使う「カーソルより前」の文字数
@@ -40,7 +45,9 @@
   const RESERVED_SHORTCUTS = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Mod+S'];
   const KEY_HELP_TEXT = keyHelp.textContent;
 
-  let settings = { triggerMode: 'auto', maxCandidates: 3, fontSize: 18, reshuffleKey: 'Mod+R', genre: '' };
+  let settings = {
+    triggerMode: 'auto', maxCandidates: 3, fontSize: 18, reshuffleKey: 'Mod+R', genre: '', theme: 'night', bloomEvery: 1000,
+  };
 
   // 今出している候補の情報
   // { sentence, start, end, insertAt, candidates: [{ kind, record }], selected, page, canShuffle, result }
@@ -52,15 +59,78 @@
 
   // ---------- 下書きの自動保存 ----------
   editor.value = localStorage.getItem(STORAGE_KEY) || '';
-  updateCharCount();
   let saveTimer = null;
   function scheduleSave() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => localStorage.setItem(STORAGE_KEY, editor.value), 400);
   }
 
+  function countChars() {
+    return editor.value.replace(/\s/g, '').length;
+  }
+
   function updateCharCount() {
-    charCount.textContent = `${editor.value.replace(/\s/g, '').length.toLocaleString()} 文字`;
+    const chars = countChars();
+    charCount.textContent = `${chars.toLocaleString()} 文字`;
+    updateBouquet(chars);
+  }
+
+  // ---------- 文字数で咲く花（提案F） ----------
+  // bestBlooms：今までに咲いた花のいちばん多い数。これを超えたときだけ「咲いた」とお祝いする
+  let bestBlooms = null;
+  let shownBlooms = -1;
+
+  function drawFlower(slot, isNew) {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('transform', `translate(${slot.x} ${slot.y}) rotate(${slot.rot})`);
+    const inner = document.createElementNS(SVG_NS, 'g');
+    inner.setAttribute('class', isNew ? 'bloom new' : 'bloom');
+    const r = slot.r;
+    for (let i = 0; i < 5; i++) {
+      // 花びら：根元が細く、先がふくらんだしずく形
+      const petal = document.createElementNS(SVG_NS, 'path');
+      const w = r * 0.5;
+      petal.setAttribute('d', `M0 0 C ${-w} ${-r * 0.3}, ${-w * 1.1} ${-r * 0.9}, 0 ${-r} C ${w * 1.1} ${-r * 0.9}, ${w} ${-r * 0.3}, 0 0 Z`);
+      petal.setAttribute('transform', `rotate(${i * 72})`);
+      petal.setAttribute('fill', 'url(#bloomPetal)');
+      petal.setAttribute('filter', 'url(#bloomInk)');
+      petal.setAttribute('opacity', '0.92');
+      inner.append(petal);
+    }
+    const center = document.createElementNS(SVG_NS, 'circle');
+    center.setAttribute('r', String(r * 0.22));
+    center.setAttribute('fill', '#2a0410');
+    const pollen = document.createElementNS(SVG_NS, 'circle');
+    pollen.setAttribute('r', String(r * 0.08));
+    pollen.setAttribute('fill', '#e8c46a');
+    inner.append(center, pollen);
+    g.append(inner);
+    return g;
+  }
+
+  function updateBouquet(chars) {
+    const count = Bloom.countBlooms(chars, settings.bloomEvery);
+    let celebrate = false;
+    if (bestBlooms === null) {
+      bestBlooms = count; // 起動したとき：すでに咲いている花は、お祝いせずにそのまま並べる
+    } else {
+      const next = Bloom.nextBloomState(bestBlooms, count);
+      celebrate = next.celebrate;
+      bestBlooms = next.best;
+    }
+    if (count === shownBlooms && !celebrate) return;
+
+    const slots = Bloom.bloomSlots(count);
+    const keep = bouquetSvg.querySelector('defs');
+    bouquetSvg.replaceChildren(keep);
+    slots.forEach((slot, i) => bouquetSvg.append(drawFlower(slot, celebrate && i === slots.length - 1)));
+    bouquetCount.textContent = count > Bloom.MAX_VISIBLE ? `× ${count}` : '';
+    bouquet.hidden = count === 0;
+    shownBlooms = count;
+
+    if (celebrate) {
+      showToast(`${(count * settings.bloomEvery).toLocaleString()} 字。一輪、咲きました`);
+    }
   }
 
   // ---------- 小さなお知らせ ----------
@@ -447,8 +517,15 @@
 
   // ---------- 設定 ----------
   function applySettings(next) {
+    const bloomChanged = next.bloomEvery !== settings.bloomEvery;
     settings = next;
     document.documentElement.style.setProperty('--editor-font-size', `${settings.fontSize}px`);
+    // 画面の色（提案E）：<html data-theme="paper"> のとき、styles.css の「明るい紙」の色になる
+    document.documentElement.dataset.theme = settings.theme === 'paper' ? 'paper' : 'night';
+    // 区切りを変えたときは、お祝いせずに花を数え直す
+    if (bloomChanged) bestBlooms = null;
+    shownBlooms = -1;
+    updateCharCount();
     modeLabel.textContent = settings.triggerMode === 'auto'
       ? '自動：「。」で候補'
       : `手動：${IS_MAC ? 'Cmd' : 'Ctrl'}+Enter で候補`;
@@ -479,6 +556,8 @@
     settingsForm.elements.maxCandidates.value = String(settings.maxCandidates);
     settingsForm.elements.fontSize.value = String(settings.fontSize);
     settingsForm.elements.genre.value = settings.genre || '';
+    settingsForm.elements.theme.value = settings.theme;
+    settingsForm.elements.bloomEvery.value = String(settings.bloomEvery);
     keyInput.dataset.value = settings.reshuffleKey;
     keyInput.value = keyLabel(settings.reshuffleKey);
     keyHelp.textContent = KEY_HELP_TEXT;
@@ -501,6 +580,8 @@
       fontSize: Number(form.fontSize.value),
       reshuffleKey: keyInput.dataset.value,
       genre: form.genre.value,
+      theme: form.theme.value,
+      bloomEvery: Number(form.bloomEvery.value),
     });
     applySettings(saved);
     editor.focus();

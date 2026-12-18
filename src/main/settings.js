@@ -9,6 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { BLOOM_STEPS } = require('../renderer/bloom');
 
 const DEFAULTS = Object.freeze({
   // 'auto'  : 「。」を打ったら自動で候補を出す
@@ -22,7 +23,13 @@ const DEFAULTS = Object.freeze({
   reshuffleKey: 'Mod+R',
   // 今書いているジャンル。'' なら指定なし
   genre: '',
+  // 画面の色：'night'（夜空）／ 'paper'（明るい紙）
+  theme: 'night',
+  // 何文字ごとに花が咲くか。0 なら咲かせない
+  bloomEvery: 1000,
 });
+
+const THEMES = ['night', 'paper'];
 
 const GENRES = ['ファンタジー', '人間ドラマ', 'サスペンス', 'ホラー', '鬱'];
 
@@ -51,6 +58,8 @@ function sanitize(input) {
     fontSize: clampInt(src.fontSize, 12, 32, DEFAULTS.fontSize),
     reshuffleKey: isValidShortcut(src.reshuffleKey) ? src.reshuffleKey : DEFAULTS.reshuffleKey,
     genre: GENRES.includes(src.genre) ? src.genre : '',
+    theme: THEMES.includes(src.theme) ? src.theme : DEFAULTS.theme,
+    bloomEvery: BLOOM_STEPS.includes(Number(src.bloomEvery)) ? Number(src.bloomEvery) : DEFAULTS.bloomEvery,
   };
 }
 
@@ -81,4 +90,4 @@ function createSettingsStore(dir) {
   return { load, save };
 }
 
-module.exports = { createSettingsStore, sanitize, isValidShortcut, DEFAULTS, GENRES };
+module.exports = { createSettingsStore, sanitize, isValidShortcut, DEFAULTS, GENRES, THEMES };

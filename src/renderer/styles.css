@@ -17,6 +17,23 @@
   --editor-font-size: 18px;
 }
 
+/* ---- 明るい紙（提案E）：設定で「明るい紙」を選ぶと <html data-theme="paper"> になる ---- */
+:root[data-theme="paper"] {
+  --bg: #f6f1e6;          /* 生成りの紙 */
+  --bg-deep: #efe7d6;
+  --bg-soft: #fffaf0;
+  --text: #2b2633;        /* 墨のような濃い紫がかった黒 */
+  --muted: #7d7486;
+  --line: #ddd2bf;
+  --gold: #b08a3e;
+  --wine: #a3203f;
+  --replace: #3f5fa8;     /* 夜空の青を、紙の上で読める濃さに */
+  --replace-bg: rgba(63, 95, 168, 0.09);
+  --add: #a3203f;         /* ワインレッド */
+  --add-bg: rgba(163, 32, 63, 0.08);
+  --selected-text: #fffaf0;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -38,6 +55,22 @@ html, body {
   color: var(--text);
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
 }
+
+/* 明るい紙の背景：うっすらした紙のむらと、左下にワインの淡いにじみ */
+:root[data-theme="paper"],
+:root[data-theme="paper"] body {
+  background-image:
+    radial-gradient(ellipse 50% 40% at 0% 100%, rgba(163, 32, 63, 0.07), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 100% 0%, rgba(176, 138, 62, 0.08), transparent 70%),
+    linear-gradient(175deg, #fbf8f1 0%, var(--bg) 60%, var(--bg-deep) 100%);
+}
+:root[data-theme="paper"] .toolbar { background: rgba(255, 252, 245, 0.7); }
+:root[data-theme="paper"] .editor::placeholder { color: rgba(125, 116, 134, 0.7); }
+:root[data-theme="paper"] .editor::selection { background: rgba(163, 32, 63, 0.18); color: var(--text); }
+:root[data-theme="paper"] .popup { box-shadow: 0 8px 24px rgba(60, 40, 30, 0.16); }
+:root[data-theme="paper"] .candidate:hover { background: rgba(0, 0, 0, 0.04); }
+:root[data-theme="paper"] .settings::backdrop { background: rgba(60, 50, 40, 0.3); }
+:root[data-theme="paper"] .toast { color: #fffaf0; }
 
 body {
   display: flex;
@@ -285,8 +318,10 @@ body {
 /* ---- 小さなお知らせ ---- */
 .toast {
   position: fixed;
-  right: 20px;
+  left: 50%;
   bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 20;
   padding: 8px 14px;
   border-radius: 6px;
   background: var(--wine);
@@ -297,3 +332,37 @@ body {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 .toast[hidden] { display: none; }
+
+/* ---- 文字数で咲く花束（提案F） ---- */
+.bouquet {
+  position: fixed;
+  right: 14px;
+  bottom: 10px;
+  z-index: 5;
+  pointer-events: none; /* 花の上でもクリックや入力のじゃまをしない */
+  opacity: 0.92;
+}
+.bouquet[hidden] { display: none; }
+.bouquet svg { display: block; overflow: visible; }
+.bouquet-count {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  color: var(--muted);
+}
+/* 新しく咲いた花：小さなつぼみから、くるりと開く */
+.bloom.new {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bloom-open 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes bloom-open {
+  0% { transform: scale(0.05) rotate(-90deg); opacity: 0; }
+  60% { transform: scale(1.12) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bloom.new { animation: none; }
+}
