@@ -12,7 +12,7 @@
     <h1 class="logo">ライトライター</h1>
     <span id="mode-label" class="chip"></span>
     <span class="spacer"></span>
-    <span id="char-count" class="muted">0 文字</span>
+    <button id="char-count" type="button" class="link-button muted" title="書いた文字数の記録を見る">0 文字</button>
     <button id="settings-button" type="button" class="button">設定</button>
   </header>
 
@@ -125,10 +125,25 @@
     <span id="bouquet-count" class="bouquet-count"></span>
   </div>
 
+  <!-- 書いた文字数の記録（提案G）：花束か、上の「〇文字」を押すと開く -->
+  <dialog id="stats-dialog" class="stats">
+    <h2>書いた文字数</h2>
+    <dl class="stats-numbers">
+      <div><dt>今日</dt><dd id="stats-today">0 字</dd></div>
+      <div><dt>今までの合計</dt><dd id="stats-total">0 字</dd></div>
+      <div><dt>書いた日</dt><dd id="stats-days">0 日</dd></div>
+    </dl>
+    <div class="stats-chart-title muted">この 7 日間</div>
+    <div id="stats-chart" class="stats-chart"></div>
+    <p class="muted small">「今日」は、今日はじめて開いたときから増えた文字数です（空白は数えません）。記録はこのパソコンの中だけに保存されます。</p>
+    <form method="dialog" class="actions"><button class="button primary" value="close">閉じる</button></form>
+  </dialog>
+
   <!-- 「保存しました」などの小さなお知らせ -->
   <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="bloom.js"></script>
+  <script src="stats.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
