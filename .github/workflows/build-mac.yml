@@ -1,0 +1,78 @@
+# Mac 用アプリ（.dmg）を GitHub の Mac で自動的に作る仕組み
+#
+# いつ動くか：
+#   - Actions タブの「Build Mac app」→「Run workflow」ボタンを押したとき
+#   - main にマージされたとき
+#   - プルリクエストでアプリの中身やビルド設定が変わったとき（ちゃんと作れるかの確認）
+#   - v0.1.0 のような「タグ」を付けたとき（このときは Releases にも .dmg を置く）
+name: Build Mac app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'data/**'
+      - 'assets/**'
+      - 'build/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/build-mac.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: コードを取ってくる
+        uses: actions/checkout@v7
+
+      - name: Node.js を用意する
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 必要な部品をインストール
+        run: npm ci
+
+      - name: テスト
+        run: npm test
+
+      - name: .dmg を作る（Intel と Apple シリコンの両方で動く版）
+        run: npm run dist:mac -- --publish never
+        env:
+          # 署名用の証明書は使わない（無料のまま配る）
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: できた .dmg をダウンロードできるように置く
+        uses: actions/upload-artifact@v7
+        with:
+          name: LightWriter-mac
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    # タグ（v0.1.0 など）を付けたときだけ、Releases ページに .dmg を置く
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: LightWriter-mac
+          path: dist
+      - name: Releases に .dmg を置く
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/*.dmg --repo "$GITHUB_REPOSITORY" --title "LightWriter $TAG" --notes "Mac 用のアプリです。ダウンロード方法と初めて開くときの手順は README を見てください。"
