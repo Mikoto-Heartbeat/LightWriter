@@ -57,7 +57,26 @@
     },
     "dmg": {
       "title": "LightWriter ${version}",
-      "artifactName": "LightWriter-${version}-mac.dmg"
+      "artifactName": "LightWriter-${version}-mac.dmg",
+      "background": "build/background.png",
+      "iconSize": 104,
+      "window": {
+        "width": 660,
+        "height": 400
+      },
+      "contents": [
+        {
+          "x": 180,
+          "y": 205,
+          "type": "file"
+        },
+        {
+          "x": 480,
+          "y": 205,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     }
   }
 }

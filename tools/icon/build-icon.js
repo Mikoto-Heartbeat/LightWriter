@@ -12,12 +12,14 @@
  *   build/icon.png    … 1024px の元画像
  *   assets/icon.png   … 開発中（npm start）のときのウィンドウ／Dock 用
  *   tools/icon/icon.svg … 描いた絵のもと（拡大しても荒れない）
+ *   build/background.png, build/background@2x.png … .dmg を開いたときの窓の背景
  * アイコンを描き直したいときは icon-svg.js を直して、もう一度実行する。
  */
 
 const fs = require('fs');
 const path = require('path');
 const { buildIconSvg } = require('./icon-svg');
+const dmgBg = require('./dmg-background-svg');
 
 const ROOT = path.join(__dirname, '..', '..');
 
@@ -47,12 +49,20 @@ async function main() {
   const svg = buildIconSvg();
   const browser = await chromium.launch();
   const pngBySize = new Map();
+  const backgrounds = new Map();
   try {
     for (const size of [...new Set(ICNS_ENTRIES.map(([, s]) => s))]) {
       const page = await browser.newPage({ viewport: { width: size, height: size } });
       const sized = svg.replace('width="1024" height="1024"', `width="${size}" height="${size}"`);
       await page.setContent(`<html><body style="margin:0">${sized}</body></html>`);
       pngBySize.set(size, await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } }));
+      await page.close();
+    }
+    // .dmg の窓の背景（ふつうの画面用と Retina 用）
+    for (const [scale, name] of [[1, 'background.png'], [2, 'background@2x.png']]) {
+      const page = await browser.newPage({ viewport: { width: dmgBg.WIDTH, height: dmgBg.HEIGHT }, deviceScaleFactor: scale });
+      await page.setContent(`<html><body style="margin:0">${dmgBg.buildDmgBackgroundSvg()}</body></html>`);
+      backgrounds.set(name, await page.screenshot({ clip: { x: 0, y: 0, width: dmgBg.WIDTH, height: dmgBg.HEIGHT } }));
       await page.close();
     }
   } finally {
@@ -65,7 +75,8 @@ async function main() {
   fs.writeFileSync(path.join(ROOT, 'build', 'icon.png'), pngBySize.get(1024));
   fs.writeFileSync(path.join(ROOT, 'assets', 'icon.png'), pngBySize.get(512));
   fs.writeFileSync(path.join(__dirname, 'icon.svg'), svg);
-  console.log('アイコンを作りました：build/icon.icns, build/icon.png, assets/icon.png');
+  for (const [name, png] of backgrounds) fs.writeFileSync(path.join(ROOT, 'build', name), png);
+  console.log('アイコンと .dmg の背景を作りました：build/icon.icns, build/icon.png, build/background*.png, assets/icon.png');
 }
 
 if (require.main === module) {
