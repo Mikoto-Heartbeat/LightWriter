@@ -87,6 +87,7 @@ npm run dist:mac   # dist フォルダーに .dmg ができる
 アイコンは `tools/icon/icon-svg.js` の中で、文字も花もすべてコードで描いています。
 描き直したいときは、そのファイルを直してから `npm run icon` を実行すると、
 `build/icon.icns`（Mac アプリ用）と `assets/icon.png`（開発中のウィンドウ用）が作り直されます。
+.dmg を開いたときの夜空の背景（`build/background.png`）は `tools/icon/dmg-background-svg.js` で描いていて、同じコマンドで作り直されます。
 
 ## しくみ（フォルダーの中身）
 

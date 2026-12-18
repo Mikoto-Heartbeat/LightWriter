@@ -118,27 +118,9 @@ const L_PATH = [
   'Z',
 ].join(' ');
 
-function buildIconSvg() {
-  // 左下の花のかたまり（大きく、たっぷり）
-  const cluster = [
-    { x: 300, y: 660, r: 92, rot: 8, seed: 11 },
-    { x: 430, y: 742, r: 74, rot: -20, seed: 23 },
-    { x: 238, y: 528, r: 62, rot: 30, seed: 37 },
-    { x: 360, y: 548, r: 50, rot: -5, seed: 41 },
-    { x: 196, y: 760, r: 52, rot: 14, seed: 53, open: 0.95 },
-    { x: 540, y: 800, r: 40, rot: 40, seed: 67 },
-  ];
-  const leaves = [
-    { x: 250, y: 600, len: 70, rot: -70, seed: 2 },
-    { x: 410, y: 640, len: 62, rot: 40, seed: 3 },
-    { x: 330, y: 470, len: 56, rot: 20, seed: 4 },
-    { x: 486, y: 728, len: 56, rot: 75, seed: 5 },
-    { x: 170, y: 670, len: 52, rot: -110, seed: 6 },
-      ];
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-<defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
+// アイコンと .dmg の背景で共通に使う色・にじみ加工
+function sharedDefs() {
+  return `  <linearGradient id="sky" x1="0" y1="0" x2="0.35" y2="1">
     <stop offset="0" stop-color="#070b1f"/>
     <stop offset="0.55" stop-color="#0d1838"/>
     <stop offset="1" stop-color="#18264f"/>
@@ -219,7 +201,30 @@ function buildIconSvg() {
     <feComposite in2="o" operator="in"/>
     <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
   </filter>
-  <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>`;
+}
+
+function buildIconSvg() {
+  // 左下の花のかたまり（大きく、たっぷり）
+  const cluster = [
+    { x: 300, y: 660, r: 92, rot: 8, seed: 11 },
+    { x: 430, y: 742, r: 74, rot: -20, seed: 23 },
+    { x: 238, y: 528, r: 62, rot: 30, seed: 37 },
+    { x: 360, y: 548, r: 50, rot: -5, seed: 41 },
+    { x: 196, y: 760, r: 52, rot: 14, seed: 53, open: 0.95 },
+    { x: 540, y: 800, r: 40, rot: 40, seed: 67 },
+  ];
+  const leaves = [
+    { x: 250, y: 600, len: 70, rot: -70, seed: 2 },
+    { x: 410, y: 640, len: 62, rot: 40, seed: 3 },
+    { x: 330, y: 470, len: 56, rot: 20, seed: 4 },
+    { x: 486, y: 728, len: 56, rot: 75, seed: 5 },
+    { x: 170, y: 670, len: 52, rot: -110, seed: 6 },
+      ];
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+${sharedDefs()}
 </defs>
 
 <g filter="url(#iconShadow)">
@@ -261,4 +266,4 @@ function buildIconSvg() {
 </svg>`;
 }
 
-module.exports = { buildIconSvg };
+module.exports = { buildIconSvg, sharedDefs, flower, leaf, seeded, f };

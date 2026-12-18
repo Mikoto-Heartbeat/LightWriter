@@ -45,3 +45,19 @@ test('Mac 用のビルド設定：dmg を作り、アイコンとデータを同
     assert.ok(pkg.build.files.includes(needed), needed);
   }
 });
+
+test('.dmg の窓：背景画像の大きさと、アイコンの位置が設定とそろっている', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const bg = require('../tools/icon/dmg-background-svg');
+  const sizeOf = (file) => {
+    const png = fs.readFileSync(path.join(ROOT, file));
+    return [png.readUInt32BE(16), png.readUInt32BE(20)];
+  };
+  assert.deepEqual(sizeOf('build/background.png'), [bg.WIDTH, bg.HEIGHT]);
+  assert.deepEqual(sizeOf('build/background@2x.png'), [bg.WIDTH * 2, bg.HEIGHT * 2]);
+  assert.deepEqual(pkg.build.dmg.window, { width: bg.WIDTH, height: bg.HEIGHT });
+  assert.equal(pkg.build.dmg.iconSize, bg.ICON_SIZE);
+  const [app, apps] = pkg.build.dmg.contents;
+  assert.deepEqual([app.x, app.y], [bg.APP_POS.x, bg.APP_POS.y]);
+  assert.deepEqual([apps.x, apps.y, apps.path], [bg.APPS_POS.x, bg.APPS_POS.y, '/Applications']);
+});
