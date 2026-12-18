@@ -1,15 +1,19 @@
-/* ライトライターの見た目 */
+/* ライトライターの見た目：アイコンとおそろいの「夜空 × ワインレッドの花」 */
 :root {
-  --bg: #1e1f24;
-  --bg-soft: #26282f;
-  --text: #e8e6e3;
-  --muted: #9a9aa3;
-  --line: #3a3c45;
-  /* 上段（言い換え）は青系、下段（要素を足す）は橙系で色分け */
-  --replace: #5aa9e6;
-  --replace-bg: rgba(90, 169, 230, 0.12);
-  --add: #f0a35e;
-  --add-bg: rgba(240, 163, 94, 0.12);
+  --bg: #0b1230;          /* 夜空の濃紺 */
+  --bg-deep: #070b1f;     /* 夜空のいちばん暗いところ */
+  --bg-soft: #141d42;     /* 吹き出しや設定画面の地 */
+  --text: #f1e8d4;        /* アイボリー（アイコンの「L」の色） */
+  --muted: #9aa3c2;       /* 月明かりのような淡い青灰 */
+  --line: #27335f;
+  --gold: #e9cf8e;        /* 金の細い線 */
+  --wine: #a3203f;        /* ワインレッド */
+  /* 上段（言い換え）は月明かりの青、下段（要素を足す）はワインレッドで色分け */
+  --replace: #9db8f0;
+  --replace-bg: rgba(157, 184, 240, 0.12);
+  --add: #e0708f;
+  --add-bg: rgba(224, 112, 143, 0.13);
+  --selected-text: #0b1230;
   --editor-font-size: 18px;
 }
 
@@ -18,7 +22,19 @@
 html, body {
   margin: 0;
   height: 100%;
-  background: var(--bg);
+  background-color: var(--bg);
+  /* 夜空：上が暗く、右上に月明かりのにじみ、ところどころに小さな星 */
+  background-image:
+    radial-gradient(1.2px 1.2px at 12% 18%, rgba(255, 246, 224, 0.55), transparent 60%),
+    radial-gradient(1px 1px at 78% 12%, rgba(255, 246, 224, 0.5), transparent 60%),
+    radial-gradient(1.4px 1.4px at 88% 34%, rgba(255, 246, 224, 0.45), transparent 60%),
+    radial-gradient(1px 1px at 6% 62%, rgba(255, 246, 224, 0.4), transparent 60%),
+    radial-gradient(1.2px 1.2px at 94% 72%, rgba(255, 246, 224, 0.4), transparent 60%),
+    radial-gradient(1px 1px at 40% 6%, rgba(255, 246, 224, 0.35), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 85% 0%, rgba(58, 79, 143, 0.35), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 0% 100%, rgba(163, 32, 63, 0.16), transparent 70%),
+    linear-gradient(170deg, var(--bg-deep) 0%, var(--bg) 55%, #15214a 100%);
+  background-attachment: fixed;
   color: var(--text);
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
 }
@@ -34,11 +50,30 @@ body {
   gap: 12px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
+  background: rgba(7, 11, 31, 0.55);
   font-family: system-ui, sans-serif;
   font-size: 13px;
 }
 
-.logo { font-size: 15px; margin: 0; letter-spacing: 0.1em; }
+.logo {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+  font-size: 15px;
+  font-weight: normal;
+  margin: 0;
+  letter-spacing: 0.18em;
+  color: var(--text);
+}
+/* ロゴの前の小さなワインレッドの花びら */
+.logo::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 0 50% 50% 50%;
+  background: radial-gradient(circle at 70% 70%, #f6c9d2, var(--wine) 60%);
+  transform: rotate(45deg) translateY(-1px);
+}
 .spacer { flex: 1; }
 .muted { color: var(--muted); }
 
@@ -58,8 +93,9 @@ body {
   padding: 4px 12px;
   cursor: pointer;
 }
-.button:hover { border-color: var(--muted); }
-.button.primary { background: var(--replace); border-color: var(--replace); color: #10131a; }
+.button:hover { border-color: var(--gold); }
+.button.primary { background: var(--wine); border-color: var(--wine); color: var(--text); }
+.button.primary:hover { background: #b8385a; border-color: var(--gold); }
 
 .workspace {
   flex: 1;
@@ -101,7 +137,10 @@ body {
   resize: none;
   background: transparent;
   color: var(--text);
+  caret-color: var(--gold);
 }
+.editor::placeholder { color: rgba(154, 163, 194, 0.6); }
+.editor::selection { background: rgba(163, 32, 63, 0.55); color: var(--text); }
 /* お試し表示中は、本文を透明にして鏡のほうを見せる */
 .editor.previewing { color: transparent; caret-color: transparent; }
 
@@ -125,7 +164,7 @@ body {
   background: var(--bg-soft);
   border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(233, 207, 142, 0.12);
   padding: 8px 10px 10px;
   font-size: 15px;
 }
@@ -186,8 +225,8 @@ body {
   color: var(--muted);
   margin-right: 8px;
 }
-.replace .candidate.selected { background: var(--replace); color: #10131a; }
-.add .candidate.selected { background: var(--add); color: #10131a; }
+.replace .candidate.selected { background: var(--replace); color: var(--selected-text); }
+.add .candidate.selected { background: var(--add); color: var(--selected-text); }
 .candidate.selected .tag { color: inherit; }
 
 .empty {
@@ -207,7 +246,7 @@ body {
   font-family: system-ui, sans-serif;
   font-size: 14px;
 }
-.settings::backdrop { background: rgba(0, 0, 0, 0.5); }
+.settings::backdrop { background: rgba(7, 11, 31, 0.6); }
 .settings h2 { margin: 0 0 12px; font-size: 16px; }
 .settings fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; }
 .settings fieldset label { display: block; margin: 4px 0; }
@@ -239,7 +278,8 @@ body {
   padding: 2px 6px;
   cursor: pointer;
 }
-.settings input.key-input:focus { outline: 2px solid var(--replace); }
+.settings input.key-input:focus { outline: 2px solid var(--gold); }
+.settings input[type="radio"] { accent-color: var(--wine); }
 .settings .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 /* ---- 小さなお知らせ ---- */
@@ -249,8 +289,9 @@ body {
   bottom: 20px;
   padding: 8px 14px;
   border-radius: 6px;
-  background: var(--replace);
-  color: #10131a;
+  background: var(--wine);
+  color: var(--text);
+  border: 1px solid rgba(233, 207, 142, 0.4);
   font-family: system-ui, sans-serif;
   font-size: 13px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
