@@ -35,7 +35,7 @@ function createWindow() {
     minWidth: 640,
     minHeight: 480,
     title: 'ライトライター',
-    backgroundColor: '#1e1f24',
+    backgroundColor: '#0b1230',
     icon: ICON_PATH,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
