@@ -5,7 +5,9 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test"
+    "test": "node --test",
+    "dist:mac": "electron-builder --mac",
+    "icon": "npx -y -p playwright node tools/icon/build-icon.js"
   },
   "repository": {
     "type": "git",
@@ -17,7 +19,45 @@
   },
   "homepage": "https://github.com/Mikoto-Heartbeat/LightWriter#readme",
   "devDependencies": {
-    "electron": "^45.7.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
-  "private": true
+  "private": true,
+  "productName": "LightWriter",
+  "author": "Mikoto-Heartbeat",
+  "build": {
+    "appId": "io.github.mikoto-heartbeat.lightwriter",
+    "productName": "LightWriter",
+    "copyright": "© 2026 Mikoto-Heartbeat",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "data/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "darkModeSupport": true,
+      "hardenedRuntime": false,
+      "notarize": false
+    },
+    "dmg": {
+      "title": "LightWriter ${version}",
+      "artifactName": "LightWriter-${version}-mac.dmg"
+    }
+  }
 }

@@ -9,7 +9,7 @@
  */
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, clipboard, nativeImage } = require('electron');
 const { loadDatabase } = require('../core/database');
 const { extractLastSentence } = require('../core/sentence');
 const { suggest } = require('../core/suggester');
@@ -20,6 +20,10 @@ const { createSettingsStore } = require('./settings');
 const MAX_INPUT_LENGTH = 2000;
 const MAX_FULL_TEXT_LENGTH = 2_000_000;
 const MAX_PAGE = 1000;
+
+// アプリのアイコン（夜空の「L」とワインレッドの花）。
+// Mac の完成版アプリでは build/icon.icns が使われるので、これは開発中（npm start）と Windows/Linux 用。
+const ICON_PATH = path.join(__dirname, '..', '..', 'assets', 'icon.png');
 
 let db;
 let settingsStore;
@@ -32,6 +36,7 @@ function createWindow() {
     minHeight: 480,
     title: 'ライトライター',
     backgroundColor: '#1e1f24',
+    icon: ICON_PATH,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload.js'),
       // ↓ 安全のための設定：画面側からパソコンの中身に直接さわれないようにする
@@ -104,6 +109,12 @@ function registerIpc() {
 }
 
 app.whenReady().then(() => {
+  // 開発中（npm start）でも Dock にアプリのアイコンを出す
+  if (process.platform === 'darwin' && !app.isPackaged && app.dock) {
+    const icon = nativeImage.createFromPath(ICON_PATH);
+    if (!icon.isEmpty()) app.dock.setIcon(icon);
+  }
+
   db = loadDatabase();
   settingsStore = createSettingsStore(app.getPath('userData'));
   registerIpc();
