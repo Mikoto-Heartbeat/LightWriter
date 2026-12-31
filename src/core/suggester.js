@@ -4,7 +4,7 @@
  * 候補づくり
  *
  * 読み取った結果をもとに、表現データベースから
- *   - replacements（言い換え）: 同じテーマ・同じカテゴリーの表現
+ *   - replacements（差し替え）: 同じテーマ・同じカテゴリーの表現
  *   - additions（要素の追加）  : 同じテーマで「別のカテゴリー」の表現
  *     例）雨の「音」を書いた → 雨の「匂い」「肌ざわり」を足す提案
  * を選び出す。
@@ -30,6 +30,7 @@ const ADDITION_ORDER = ['嗅覚', '触覚', '視覚', '聴覚', '味覚', '感�
  *   page?: number,              // 入れ替えた回数
  *   exclude?: Set<string>,      // 出さない表現の id（使用済み）
  *   genre?: string,             // 今書いているジャンル。その印がある表現を先に出す
+ *   names?: string[],           // 登場人物の名前。テーマ探しから外す
  * }} [options]
  */
 function suggest(sentence, db, options = {}) {
@@ -37,7 +38,7 @@ function suggest(sentence, db, options = {}) {
   const maxAdditions = clampCount(options.maxAdditions);
   const page = Number.isInteger(options.page) && options.page > 0 ? options.page : 0;
   const exclude = options.exclude instanceof Set ? options.exclude : new Set();
-  const analysis = analyze(sentence, db);
+  const analysis = analyze(sentence, db, { names: options.names });
 
   const result = { analysis, replacements: [], additions: [], canShuffle: false };
   if (analysis.topics.length === 0) return result;
@@ -49,7 +50,7 @@ function suggest(sentence, db, options = {}) {
   // 使用済みを外し、今のジャンルの印がある表現を前に並べる（ほかの表現も後ろに残る）
   const available = (topic, c) => preferGenre(db.find(topic, c).filter((r) => !exclude.has(r.id)), genre);
 
-  // 言い換え：同じテーマ・同じカテゴリー（書いた文とまったく同じもの・使用済みは除く）
+  // 差し替え：同じテーマ・同じカテゴリー（書いた文とまったく同じもの・使用済みは除く）
   const replacePool = available(mainTopic, category).filter((r) => normalize(r.text) !== original);
   result.replacements = rotate(replacePool, page * maxReplacements, maxReplacements);
   if (replacePool.length > maxReplacements) result.canShuffle = true;

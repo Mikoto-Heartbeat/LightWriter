@@ -33,14 +33,14 @@
       <textarea id="editor" class="editor-text editor" spellcheck="false"
         placeholder="ここに文章を書いてください。&#10;「。」で文を終えると、描写の候補が書いている行のすぐ下に出てきます。"></textarea>
 
-      <!-- 候補の吹き出し：上段＝言い換え、下段＝要素を足す -->
+      <!-- 候補の吹き出し：上段＝差し替え、下段＝要素を足す -->
       <section id="suggest-popup" class="popup" hidden aria-live="polite">
         <div class="popup-head">
           <span id="suggest-keys" class="keys"></span>
           <span id="suggest-analysis" class="analysis"></span>
         </div>
         <div class="suggest-section replace">
-          <div class="section-title">言い換え</div>
+          <div class="section-title">差し替え<span class="section-hint">書いた一文が、まるごと入れ替わります</span></div>
           <ol id="replace-list" class="candidate-list"></ol>
         </div>
         <div class="suggest-section add">
@@ -61,7 +61,12 @@
         <legend>候補を出すタイミング</legend>
         <label><input type="radio" name="triggerMode" value="auto"> 「。」を打ったら自動で出す</label>
         <label><input type="radio" name="triggerMode" value="manual"> 自分で呼び出す（Ctrl+Enter ／ Mac は Cmd+Enter）</label>
+        <label><input type="checkbox" name="suggestInDialogue"> 会話文（「」の中）でも自動で出す</label>
       </fieldset>
+
+      <label class="names-label" for="work-names">登場人物の名前（この作品だけ）</label>
+      <textarea id="work-names" name="workNames" class="names-input" rows="2" placeholder="例：千秋、美月、雨宮"></textarea>
+      <p class="muted small">「、」や空白で区切ってください。登録した名前の「秋」や「月」では、候補が出なくなります。</p>
 
       <label class="row">今書いているジャンル
         <select name="genre">

@@ -70,4 +70,19 @@ function extractLastSentence(textBeforeCursor) {
   return { sentence, start, end };
 }
 
-module.exports = { extractLastSentence, endsWithTerminator, TERMINATORS };
+/**
+ * カーソルが会話文（「」『』）の中、または会話文を閉じたすぐあとにあるか
+ * 閉じ忘れがあっても次の段落まで影響しないように、今の段落だけを見る
+ * @param {string} textBeforeCursor
+ */
+function isInDialogue(textBeforeCursor) {
+  const paragraph = String(textBeforeCursor).split('\n').pop().replace(/[」』）)”]+$/, '');
+  let depth = 0;
+  for (const ch of paragraph) {
+    if (ch === '「' || ch === '『') depth += 1;
+    else if ((ch === '」' || ch === '』') && depth > 0) depth -= 1;
+  }
+  return depth > 0;
+}
+
+module.exports = { extractLastSentence, isInDialogue, endsWithTerminator, TERMINATORS };

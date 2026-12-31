@@ -298,3 +298,15 @@ test('保存の失敗は、次に何をすればよいか分かる言葉で伝�
   assert.equal(quiet('EIO').includes('/Users'), false);
   assert.equal(describeError(new LibraryError('そのまま')), 'そのまま');
 });
+
+test('登場人物の名前は作品ごとに覚え、名前の変更や保存でも消えない', (t) => {
+  const { lib, reopen } = setup(t);
+  const a = lib.create('A').work;
+  const b = lib.create('B').work;
+  assert.deepEqual(lib.setNames(a.id, '千秋、美月').names, ['千秋', '美月']);
+  lib.rename(a.id, 'A2');
+  assert.deepEqual(lib.save(a.id, '文章。').work.names, ['千秋', '美月']);
+  const again = reopen();
+  assert.deepEqual(again.open(a.id).work.names, ['千秋', '美月']);
+  assert.deepEqual(again.open(b.id).work.names, []);
+});

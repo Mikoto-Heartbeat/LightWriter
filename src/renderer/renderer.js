@@ -4,7 +4,7 @@
  * 画面の動き
  *
  * - エディターへの入力を見張り、「。」で文が終わったら候補を問い合わせる
- * - 書いている行のすぐ下に、候補の吹き出し（上段＝言い換え／下段＝要素を足す）を出す
+ * - 書いている行のすぐ下に、候補の吹き出し（上段＝差し替え／下段＝要素を足す）を出す
  * - Tab で候補を選ぶと、本文の中にうすい色で「お試し表示」する
  * - Enter で決定、Esc でやめる、入れ替えキー（初期は Ctrl+R）で別の候補に入れ替える
  * - 設定画面で、候補を出すタイミングや入れ替えキーを変える
@@ -75,13 +75,14 @@
   const KEY_HELP_TEXT = keyHelp.textContent;
 
   let settings = {
-    triggerMode: 'auto', maxCandidates: 3, fontSize: 18, reshuffleKey: 'Mod+R', genre: '', theme: 'night', bloomEvery: 1000,
+    triggerMode: 'auto', suggestInDialogue: false, maxCandidates: 3, fontSize: 18, reshuffleKey: 'Mod+R', genre: '', theme: 'night', bloomEvery: 1000,
   };
 
   // 今出している候補の情報
   // { sentence, start, end, insertAt, candidates: [{ kind, record }], selected, page, canShuffle, result }
   let current = null;
   let requestId = 0;
+  // 自動で候補を出したばかりの位置。同じ「。」で 2 回出さないために覚え、文字を消したら忘れる
   let lastAutoTriggerAt = -1;
   let composing = false;
   let applying = false; // 候補を反映している最中（このときは次の候補を出さない）
@@ -625,6 +626,7 @@
     updateCharCount();
     scheduleSave();
     hidePopup();
+    if (!typed) lastAutoTriggerAt = -1;
 
     if (settings.triggerMode !== 'auto' || !typed || applying) return;
     const pos = editor.selectionStart;
@@ -632,12 +634,12 @@
     const before = editor.value.slice(0, pos);
     if (TERMINATOR_RE.test(before) && pos !== lastAutoTriggerAt) {
       lastAutoTriggerAt = pos;
-      requestSuggestions(0);
+      requestSuggestions(0, true);
     }
   }
 
   // ---------- 候補の問い合わせ ----------
-  async function requestSuggestions(page) {
+  async function requestSuggestions(page, auto = false) {
     const pos = editor.selectionStart;
     const text = editor.value.slice(Math.max(0, pos - CONTEXT_LENGTH), pos);
     const offset = pos - text.length; // text が文章全体のどこから始まるか
@@ -646,14 +648,18 @@
     let result;
     try {
       // 文章全体も渡して、すでに使っている表現を候補から外してもらう
-      result = await api.analyze(text, editor.value, page);
+      result = await api.analyze({ text, fullText: editor.value, page, auto, names: work ? work.names : [] });
     } catch (err) {
       console.error('候補の取得に失敗しました', err);
       return;
     }
     // 問い合わせ中に別の操作があったら、古い結果は捨てる
     if (id !== requestId || editor.selectionStart !== pos) return;
-    if (!result) return;
+    if (!result || result.replacements.length + result.additions.length === 0) {
+      // 自動のときは何も出さず、書く手を止めない
+      if (!auto) showToast('候補がありません');
+      return;
+    }
 
     const start = offset + text.length - result.startFromEnd;
     const end = offset + text.length - result.endFromEnd;
@@ -684,9 +690,11 @@
     analysisLabel.textContent = `${topics} ／ ${result.category || '—'}`;
     keysLabel.textContent = `Tab 選ぶ・Enter 決定・Esc 閉じる・${keyLabel(settings.reshuffleKey)} 入れ替え`;
 
-    fillList(replaceList, 'replace', '使える言い換えがありません');
+    fillList(replaceList, 'replace', '使える差し替えがありません');
     fillList(addList, 'add', '足せそうな要素がありません');
     noteLabel.hidden = true;
+    // 途中を直しているときは、下の本文がなるべく見えるように吹き出しを低くする
+    popup.classList.toggle('compact', editor.value.slice(current.insertAt).trim() !== '');
     popup.hidden = false;
     updatePreview();
   }
@@ -774,7 +782,7 @@
     let nodes;
 
     if (ghost && ghost.kind === 'replace') {
-      // 言い換え：書いた一文の代わりに、候補をうすく表示
+      // 差し替え：書いた一文の代わりに、候補をうすく表示
       nodes = [value.slice(0, start), top, ghostSpan('replace', ghost.text), bottom, value.slice(end)];
     } else if (ghost && ghost.kind === 'add') {
       // 要素を足す：書いた一文のうしろに、候補をうすく表示
@@ -852,7 +860,7 @@
     if (editor.value.slice(start, end) !== sentence) return;
 
     if (kind === 'replace') {
-      // 上段：書いた一文を言い換えに置き換える
+      // 上段：書いた一文を候補と入れ替える
       replaceRange(start, end, record.text);
     } else {
       // 下段：書いた一文のうしろに、別の要素の一文を足す
@@ -978,6 +986,9 @@
     settingsForm.elements.triggerMode.value = settings.triggerMode;
     settingsForm.elements.maxCandidates.value = String(settings.maxCandidates);
     settingsForm.elements.fontSize.value = String(settings.fontSize);
+    settingsForm.elements.suggestInDialogue.checked = settings.suggestInDialogue;
+    settingsForm.elements.workNames.value = work ? work.names.join('、') : '';
+    settingsForm.elements.workNames.disabled = !work;
     settingsForm.elements.genre.value = settings.genre || '';
     settingsForm.elements.theme.value = settings.theme;
     settingsForm.elements.bloomEvery.value = String(settings.bloomEvery);
@@ -999,6 +1010,7 @@
     const form = settingsForm.elements;
     const saved = await api.saveSettings({
       triggerMode: form.triggerMode.value,
+      suggestInDialogue: form.suggestInDialogue.checked,
       maxCandidates: Number(form.maxCandidates.value),
       fontSize: Number(form.fontSize.value),
       reshuffleKey: keyInput.dataset.value,
@@ -1007,6 +1019,11 @@
       bloomEvery: Number(form.bloomEvery.value),
     });
     applySettings(saved);
+    if (work && form.workNames.value !== work.names.join('、')) {
+      const result = await ask(api.setWorkNames(work.id, form.workNames.value));
+      if (result.ok) setWork(result.value);
+      else showToast(`名前を保存できませんでした。${result.message}`);
+    }
     editor.focus();
   });
 
