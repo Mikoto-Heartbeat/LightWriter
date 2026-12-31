@@ -152,7 +152,8 @@ body {
   position: absolute;
   inset: 0;
   margin: 0;
-  padding: 32px 40px;
+  /* 上下は、1 行目と最後の行も画面の中央に置けるだけの余白（大きさは renderer.js が決める） */
+  padding: var(--editor-margin, 32px) 40px;
   border: none;
   font: inherit;
   font-size: var(--editor-font-size);
@@ -162,6 +163,7 @@ body {
   overflow-wrap: break-word;
   overflow-y: scroll;
   overflow-x: hidden;
+  overflow-anchor: none; /* 文字の大きさを変えたとき、ブラウザーが勝手にスクロールをずらさないように */
 }
 .editor-text::-webkit-scrollbar { width: 10px; }
 .editor-text::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
@@ -550,3 +552,37 @@ body {
   padding: 4px 8px;
   font: inherit;
 }
+
+/* ---- 長い原稿の中で迷わないように（依頼3） ---- */
+/* ものさし：文字は見せず、探した言葉の色だけを本文のうしろに出す */
+.ruler { pointer-events: none; color: transparent; }
+.ruler::-webkit-scrollbar-thumb { background: transparent; }
+::highlight(found) { background-color: rgba(233, 207, 142, 0.28); }
+::highlight(found-current) { background-color: rgba(233, 207, 142, 0.6); }
+:root[data-theme="paper"] ::highlight(found) { background-color: rgba(176, 138, 62, 0.25); }
+:root[data-theme="paper"] ::highlight(found-current) { background-color: rgba(176, 138, 62, 0.55); }
+.find-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--line);
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+}
+.find-bar[hidden] { display: none; }
+.find-bar input {
+  flex: 1 1 120px;
+  min-width: 0;
+  max-width: 220px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
+}
+.find-bar .button { white-space: nowrap; padding: 4px 10px; }
+.find-count { min-width: 76px; color: var(--muted); white-space: nowrap; }

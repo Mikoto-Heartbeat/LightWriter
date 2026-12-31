@@ -9,13 +9,15 @@
  */
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain, shell, clipboard, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, screen, shell, clipboard, nativeImage } = require('electron');
 const { loadDatabase } = require('../core/database');
 const { extractLastSentence, isInDialogue } = require('../core/sentence');
 const { suggest } = require('../core/suggester');
 const { findUsedIds } = require('../core/usage');
 const { cleanNames } = require('../core/names');
 const { createSettingsStore } = require('./settings');
+const { createWindowStateStore, fitToDisplays, MIN_WIDTH, MIN_HEIGHT } = require('./window-state');
+const { buildMenuTemplate } = require('./menu');
 const { createLibrary, describeError, MAX_TEXT_LENGTH } = require('./library');
 
 // 画面から受け取る文章の長さの上限（大きすぎるデータで固まらないように）
@@ -32,11 +34,12 @@ let settingsStore;
 let library = null;
 
 function createWindow() {
+  const windowState = createWindowStateStore(app.getPath('userData'));
+  const saved = windowState.load();
   const win = new BrowserWindow({
-    width: 1100,
-    height: 760,
-    minWidth: 640,
-    minHeight: 480,
+    ...fitToDisplays(saved, screen.getAllDisplays()),
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
     title: 'ライトライター',
     backgroundColor: '#0b1230',
     icon: ICON_PATH,
@@ -50,7 +53,17 @@ function createWindow() {
     },
   });
 
-  win.removeMenu();
+  if (saved && saved.maximized) win.maximize();
+  // 閉じるときの大きさと位置を覚える（最大にしていても、元の大きさを残しておく）
+  win.on('close', () => {
+    try {
+      windowState.save({ ...win.getNormalBounds(), maximized: win.isMaximized() });
+    } catch (err) {
+      console.error('窓の大きさを覚えられませんでした', err); // 原稿の保存と終了は止めない
+    }
+  });
+
+  if (process.platform !== 'darwin') win.removeMenu();
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
   // 画面が外部のページへ移動したり、新しいウィンドウを勝手に開いたりしないようにする
@@ -181,6 +194,14 @@ app.whenReady().then(() => {
     const icon = nativeImage.createFromPath(ICON_PATH);
     if (!icon.isEmpty()) app.dock.setIcon(icon);
   }
+
+  // 英語のふつうのメニューの代わりに、日本語のメニューを出す
+  Menu.setApplicationMenu(Menu.buildFromTemplate(buildMenuTemplate({
+    send: (command) => {
+      const win = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+      if (win) win.webContents.send('lw:menu', command);
+    },
+  })));
 
   db = loadDatabase();
   settingsStore = createSettingsStore(app.getPath('userData'));
