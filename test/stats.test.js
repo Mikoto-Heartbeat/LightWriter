@@ -75,3 +75,18 @@ test('最近 7 日分を古い順に並べる（書いていない日は 0）', 
   assert.equal(days[4].chars, 300);
   assert.equal(days[6].chars, 0);
 });
+
+test('作品を切り替えても、今日の記録と合計は減らない（読み直しても同じ）', () => {
+  const { loadStats, recordChars, rebaseChars, todayChars, totalChars } = require('../src/renderer/stats');
+  const day = '2027-01-01';
+  let s = recordChars(loadStats(null, 1000), day, 1000);
+  s = recordChars(s, day, 1500); // 1 つめの作品で 500 字
+  s = rebaseChars(s, day, 0); // 空の作品へ
+  assert.equal(todayChars(s, day), 500);
+  s = loadStats(JSON.stringify(s), 0);
+  s = recordChars(s, day, 20);
+  assert.equal(todayChars(s, day), 520);
+  s = rebaseChars(s, day, 1500); // 元の作品へ戻る
+  assert.equal(todayChars(s, day), 520);
+  assert.equal(totalChars(s), 1520);
+});

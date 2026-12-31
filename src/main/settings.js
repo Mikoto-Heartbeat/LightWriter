@@ -37,7 +37,7 @@ const GENRES = ['ファンタジー', '人間ドラマ', 'サスペンス', 'ホ
 // 文字の入力とぶつからないよう、Mod か Alt のどちらかは必ず必要
 const KEY_PATTERN = /^(Mod\+)?(Alt\+)?(Shift\+)?[A-Z0-9]$/;
 // コピーや元に戻すなど、ふだんの編集で使うキーは選べないようにする
-// Mod+S は「全文をクリップボードに保存」に使う
+// Mod+S は「ファイルに保存」に使う
 const RESERVED_KEYS = new Set(['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Mod+S']);
 
 function isValidShortcut(value) {

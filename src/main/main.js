@@ -15,6 +15,7 @@ const { extractLastSentence } = require('../core/sentence');
 const { suggest } = require('../core/suggester');
 const { findUsedIds } = require('../core/usage');
 const { createSettingsStore } = require('./settings');
+const { createLibrary, describeError, MAX_TEXT_LENGTH } = require('./library');
 
 // 画面から受け取る文章の長さの上限（大きすぎるデータで固まらないように）
 const MAX_INPUT_LENGTH = 2000;
@@ -27,6 +28,7 @@ const ICON_PATH = path.join(__dirname, '..', '..', 'assets', 'icon.png');
 
 let db;
 let settingsStore;
+let library = null;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -100,15 +102,75 @@ function registerIpc() {
     genres: db.genres,
   }));
 
-  // 文章全体をクリップボードに保存する（Cmd+S / Ctrl+S）
+  // 文章全体をクリップボードにコピーする（「全文をコピー」ボタン）
   ipcMain.handle('lw:clipboard:write', (_event, text) => {
-    if (typeof text !== 'string') return false;
-    clipboard.writeText(text.slice(0, MAX_FULL_TEXT_LENGTH));
+    // 長すぎるときに途中で切ると気づけないので、コピーせずに失敗を返す
+    if (typeof text !== 'string' || text.length > MAX_TEXT_LENGTH) return false;
+    clipboard.writeText(text);
     return true;
+  });
+
+  registerLibraryIpc();
+}
+
+// ---------- 作品の保存と、前の版（依頼1） ----------
+
+/** 書類フォルダーがまだ使えないこともあるので、必要になったときに用意する */
+function getLibrary() {
+  if (!library) {
+    library = createLibrary({
+      dir: path.join(app.getPath('documents'), 'LightWriter'),
+      dataDir: app.getPath('userData'),
+    });
+  }
+  return library;
+}
+
+/** 失敗しても画面側で必ず気づけるように、成功か失敗かをつけて返す */
+function attempt(work) {
+  try {
+    return { ok: true, value: work(getLibrary()) };
+  } catch (err) {
+    console.error('作品の読み書きに失敗しました', err);
+    return { ok: false, message: describeError(err) };
+  }
+}
+
+function registerLibraryIpc() {
+  const handle = (channel, work) => ipcMain.handle(channel, (_event, ...args) => attempt((lib) => work(lib, ...args)));
+
+  handle('lw:works:start', (lib, draft) => lib.start({ draft }));
+  handle('lw:works:list', (lib) => lib.list());
+  handle('lw:works:create', (lib, title) => lib.create(title));
+  handle('lw:works:open', (lib, id) => lib.open(id));
+  handle('lw:works:rename', (lib, id, title) => lib.rename(id, title));
+  handle('lw:works:save', (lib, id, text) => lib.save(id, text));
+  handle('lw:versions:list', (lib, id) => lib.listVersions(id));
+  handle('lw:versions:read', (lib, id, versionId) => lib.readVersion(id, versionId));
+  handle('lw:versions:keep', (lib, id, text, reason) => lib.keepVersion(id, text, reason === 'rescue' ? 'rescue' : 'restore'));
+
+  // 窓を閉じる直前の保存。書き終わるまで画面側に待ってもらう
+  ipcMain.on('lw:works:save-now', (event, id, text) => {
+    event.returnValue = attempt((lib) => {
+      const result = lib.save(id, text);
+      lib.flush();
+      return result;
+    });
   });
 }
 
+// 同じ原稿を 2 つのアプリが同時に書きかえないように、開けるのは 1 つだけにする
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) app.quit();
+app.on('second-instance', () => {
+  const [win] = BrowserWindow.getAllWindows();
+  if (!win) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+});
+
 app.whenReady().then(() => {
+  if (!isFirstInstance) return;
   // 開発中（npm start）でも Dock にアプリのアイコンを出す
   if (process.platform === 'darwin' && !app.isPackaged && app.dock) {
     const icon = nativeImage.createFromPath(ICON_PATH);

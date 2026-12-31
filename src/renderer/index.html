@@ -10,11 +10,20 @@
 <body>
   <header class="toolbar">
     <h1 class="logo">ライトライター</h1>
+    <button id="work-button" type="button" class="button work-button" title="作品の一覧を開く（新しく作る・切り替える・名前を変える）">作品</button>
     <span id="mode-label" class="chip"></span>
     <span class="spacer"></span>
     <button id="char-count" type="button" class="link-button muted" title="書いた文字数の記録を見る">0 文字</button>
+    <button id="copy-button" type="button" class="button">全文をコピー</button>
+    <button id="versions-button" type="button" class="button">前の版</button>
     <button id="settings-button" type="button" class="button">設定</button>
   </header>
+
+  <!-- 保存に失敗したときの知らせ。直るまで消えない -->
+  <div id="save-alert" class="save-alert" role="alert" hidden>
+    <span id="save-alert-text"></span>
+    <button id="save-retry" type="button" class="button">もう一度試す</button>
+  </div>
 
   <main class="workspace">
     <div id="editor-wrap" class="editor-wrap">
@@ -137,6 +146,35 @@
     <div id="stats-chart" class="stats-chart"></div>
     <p class="muted small">「今日」は、今日はじめて開いたときから増えた文字数です（空白は数えません）。記録はこのパソコンの中だけに保存されます。</p>
     <form method="dialog" class="actions"><button class="button primary" value="close">閉じる</button></form>
+  </dialog>
+
+  <!-- 作品の一覧（依頼1） -->
+  <dialog id="works-dialog" class="settings works">
+    <h2>作品</h2>
+    <form id="work-new-form" class="work-new">
+      <input id="work-new-title" type="text" maxlength="60" placeholder="新しい作品の名前" aria-label="新しい作品の名前">
+      <button type="submit" class="button primary">新しく作る</button>
+    </form>
+    <p id="works-error" class="dialog-error" role="alert" hidden></p>
+    <ul id="works-list" class="works-list"></ul>
+    <p class="muted small">作品は、書類フォルダーの中の「LightWriter」に .txt で保存されます。</p>
+    <form method="dialog" class="actions"><button class="button">閉じる</button></form>
+  </dialog>
+
+  <!-- 前の版の一覧（依頼1） -->
+  <dialog id="versions-dialog" class="settings versions">
+    <h2>前の版</h2>
+    <p id="versions-error" class="dialog-error" role="alert" hidden></p>
+    <div class="versions-body">
+      <ul id="versions-list" class="versions-list"></ul>
+      <textarea id="version-preview" class="version-preview" readonly aria-label="選んだ版の中身"
+        placeholder="左の一覧から選ぶと、ここで中身を読めます。"></textarea>
+    </div>
+    <p class="muted small">10 分ごとと、文章が大きく減る直前に残ります。30 日より古い版は片づきます（新しい 10 個は残ります）。戻す前の文章も、ここに残ります。字数には空白と改行も入ります。</p>
+    <form method="dialog" class="actions">
+      <button class="button">閉じる</button>
+      <button id="version-restore" type="button" class="button primary" disabled>この版に戻す</button>
+    </form>
   </dialog>
 
   <!-- 「保存しました」などの小さなお知らせ -->
