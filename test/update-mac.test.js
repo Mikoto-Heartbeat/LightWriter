@@ -35,7 +35,7 @@ function setup(t, stubs = {}) {
     fs.writeFileSync(path.join(bin, name), `#!/bin/bash\necho "${name} $*" >> "${log}"\n${body}\n`, { mode: 0o755 });
   }
   const run = (...args) => spawnSync('bash', [path.join(repo, 'tools', 'mac', 'update.sh'), ...args], {
-    encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, LIGHTWRITER_APPS_DIR: apps },
+    encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, LIGHTWRITER_APPS_DIR: apps, HOME: root },
   });
   return {
     run,
@@ -43,6 +43,7 @@ function setup(t, stubs = {}) {
     installed: () => fs.readFileSync(path.join(apps, 'LightWriter.app', 'version'), 'utf8'),
     names: () => fs.readdirSync(apps).sort(),
     apps,
+    trash: path.join(root, '.Trash'),
   };
 }
 
@@ -92,4 +93,36 @@ for (const [why, stubs] of [
 test('更新：Mac の古い bash が読み違える書き方（$名前のすぐあとに日本語）をしない', () => {
   const risky = fs.readFileSync(SCRIPT, 'utf8').split('\n').filter((line) => /\$[A-Za-z_]\w*[^\x00-\x7F]/.test(line));
   assert.deepEqual(risky, []);
+});
+
+const OLD = ['LightWriter-old-20250101-000000.app', 'LightWriter-old-20250102-000000.app', 'LightWriter-old-20250103-000000.app'];
+
+test('更新：古いアプリは新しい 2 つだけ残し、残りはゴミ箱に移す（関係ない物にはさわらない）', (t) => {
+  const env = setup(t);
+  fs.mkdirSync(env.trash);
+  const others = ['LightWriter-old-my-copy.app', 'Other.app'];
+  for (const name of [...OLD, ...others]) fs.mkdirSync(path.join(env.apps, name));
+  assert.equal(env.run().status, 0);
+  assert.deepEqual(fs.readdirSync(env.trash).sort(), OLD.slice(0, 2));
+  const kept = env.names().filter((n) => /^LightWriter-old-\d/.test(n));
+  assert.equal(kept.length, 2); // 今回入れ替えた分と、その前の 1 つ
+  assert.equal(kept[0], OLD[2]);
+  for (const name of others) assert.ok(env.names().includes(name));
+});
+
+test('更新：ゴミ箱に移せなくても、消さずに残して更新は成功する', (t) => {
+  const env = setup(t);
+  for (const name of OLD) fs.mkdirSync(path.join(env.apps, name)); // ゴミ箱のフォルダーがない
+  const result = env.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(env.installed(), 'new');
+  for (const name of OLD) assert.ok(env.names().includes(name));
+});
+
+test('更新に失敗したときは、古いアプリも片づけない', (t) => {
+  const env = setup(t, { npx: 'exit 1' });
+  fs.mkdirSync(env.trash);
+  for (const name of OLD) fs.mkdirSync(path.join(env.apps, name));
+  assert.notEqual(env.run().status, 0);
+  assert.deepEqual(fs.readdirSync(env.trash), []);
 });

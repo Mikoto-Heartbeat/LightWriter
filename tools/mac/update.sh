@@ -8,7 +8,7 @@
 # 守っていること：
 #   - ライトライターが開いている間は入れ替えない
 #   - テスト・組み立て・署名の確認がすべて成功するまで、今のアプリにはさわらない
-#   - 前のアプリは消さず、LightWriter-old-日時.app として残す
+#   - 前のアプリは LightWriter-old-日時.app として、新しい 2 つを残す。それより古い物はゴミ箱に移す
 #   - 原稿（書類フォルダーの LightWriter）や設定にはさわらない
 
 set -euo pipefail
@@ -16,6 +16,7 @@ set -euo pipefail
 APPS="${LIGHTWRITER_APPS_DIR:-/Applications}"
 APP="$APPS/LightWriter.app"
 NEW="$APPS/.LightWriter-new-$$.app"
+KEEP_OLD=2
 STEP="準備"
 DONE=""
 
@@ -39,6 +40,24 @@ check_closed() {
   if pgrep -x LightWriter > /dev/null; then
     stop "ライトライターが開いています。⌘+Q で終わらせてから、もう一度実行してください。"
   fi
+}
+
+# この命令が付けた名前（LightWriter-old-日時.app）の物だけを数え、古い物をゴミ箱に移す
+tidy_old() {
+  local d='[0-9]' list=() item count
+  for item in "$APPS"/LightWriter-old-$d$d$d$d$d$d$d$d-$d$d$d$d$d$d.app; do # 名前の順＝古い順
+    if [ -d "$item" ]; then list+=("$item"); fi
+  done
+  count=${#list[@]}
+  while [ "$count" -gt "$KEEP_OLD" ]; do
+    item="${list[$((${#list[@]} - count))]}"
+    if [ -d "$HOME/.Trash" ] && mv -n "$item" "$HOME/.Trash/" 2> /dev/null; then
+      printf '  ゴミ箱に移した古いアプリ：%s\n' "$(basename "$item")"
+    else
+      printf '  移せなかったので、そのまま残しました：%s\n' "$item"
+    fi
+    count=$((count - 1))
+  done
 }
 
 main() {
@@ -86,6 +105,7 @@ main() {
   DONE=1
   printf '\n✓ 新しいライトライターが入りました。\n'
   if [ -n "$old" ]; then printf '  前のアプリ：%s\n' "$old"; fi
+  tidy_old
 }
 
 # 途中でこのファイル自身が新しい版に変わっても困らないように、全部読みこんでから動かす
