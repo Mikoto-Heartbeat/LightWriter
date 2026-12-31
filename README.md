@@ -82,6 +82,17 @@ npm install        # 最初の 1 回だけ
 npm run dist:mac   # dist フォルダーに .dmg ができる
 ```
 
+### 自分の Mac のアプリを、1 行で新しくする
+
+ライトライターを ⌘+Q で終わらせてから、このフォルダーで次を実行します。
+
+```bash
+npm run update:mac
+```
+
+新しいコードを取ってきて、テストし、組み立てて、「アプリケーション」の LightWriter と入れ替えます。
+どこかで失敗したら、今のアプリをそのまま残して止まります。前のアプリは `LightWriter-old-日時` という名前で残ります。原稿にはさわりません。
+
 ### インストールのしかた
 
 1. `.dmg` をダブルクリックします。
@@ -130,6 +141,7 @@ test/                   自動テスト（npm test で実行）
 build/                  Mac アプリ用のアイコン（icon.icns）
 assets/icon.png         開発中のウィンドウ用アイコン
 tools/icon/             アイコンを描くプログラム
+tools/mac/update.sh     Mac のアプリを新しい版に入れ替える
 .github/workflows/      GitHub の Mac で .dmg を作る手順
 ```
 

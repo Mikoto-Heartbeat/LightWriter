@@ -1,0 +1,90 @@
+'use strict';
+
+// Mac のアプリを 1 行で更新する仕組みのテスト
+// 本物の git や npm の代わりに小さな偽物を使い、「アプリケーション」も仮のフォルダーで確かめる
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const SCRIPT = path.join(__dirname, '..', 'tools', 'mac', 'update.sh');
+
+function setup(t, stubs = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-up-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const repo = path.join(root, 'repo');
+  const apps = path.join(root, 'apps');
+  const bin = path.join(root, 'bin');
+  const log = path.join(root, 'log');
+  for (const dir of [path.join(repo, 'tools', 'mac'), path.join(apps, 'LightWriter.app'), bin]) fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(SCRIPT, path.join(repo, 'tools', 'mac', 'update.sh'));
+  fs.writeFileSync(path.join(apps, 'LightWriter.app', 'version'), 'old');
+  const commands = {
+    uname: 'if [ "$1" = "-m" ]; then echo arm64; else echo Darwin; fi',
+    pgrep: 'exit 1',
+    git: 'exit 0',
+    npm: 'exit 0',
+    npx: 'mkdir -p dist/mac-arm64/LightWriter.app && printf new > dist/mac-arm64/LightWriter.app/version',
+    codesign: 'exit 0',
+    ditto: 'cp -R "$1" "$2"',
+    ...stubs,
+  };
+  for (const [name, body] of Object.entries(commands)) {
+    fs.writeFileSync(path.join(bin, name), `#!/bin/bash\necho "${name} $*" >> "${log}"\n${body}\n`, { mode: 0o755 });
+  }
+  const run = (...args) => spawnSync('bash', [path.join(repo, 'tools', 'mac', 'update.sh'), ...args], {
+    encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, LIGHTWRITER_APPS_DIR: apps },
+  });
+  return {
+    run,
+    log: () => fs.readFileSync(log, 'utf8'),
+    installed: () => fs.readFileSync(path.join(apps, 'LightWriter.app', 'version'), 'utf8'),
+    names: () => fs.readdirSync(apps).sort(),
+    apps,
+  };
+}
+
+test('更新：新しいアプリに入れ替わり、前のアプリは別の名前で残る', (t) => {
+  const env = setup(t);
+  const result = env.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(env.installed(), 'new');
+  const old = env.names().find((n) => n.startsWith('LightWriter-old-'));
+  assert.equal(fs.readFileSync(path.join(env.apps, old, 'version'), 'utf8'), 'old');
+  assert.equal(env.names().length, 2);
+  assert.match(env.log(), /git fetch origin main/);
+});
+
+test('更新：試したいブランチの名前を渡せる', (t) => {
+  const env = setup(t);
+  assert.equal(env.run('try/this').status, 0);
+  assert.match(env.log(), /git fetch origin try\/this/);
+});
+
+test('更新：はじめて入れるとき（アプリがまだない）も動く', (t) => {
+  const env = setup(t);
+  fs.rmSync(path.join(env.apps, 'LightWriter.app'), { recursive: true });
+  assert.equal(env.run().status, 0);
+  assert.deepEqual(env.names(), ['LightWriter.app']);
+});
+
+for (const [why, stubs] of [
+  ['アプリが開いたまま', { pgrep: 'exit 0' }],
+  ['手元のコードに変更がある', { git: '[ "$1" = "status" ] && echo " M package.json"; exit 0' }],
+  ['テストに失敗した', { npm: '[ "$1" = "test" ] && exit 1; exit 0' }],
+  ['組み立てに失敗した', { npx: 'exit 1' }],
+  ['署名が正しくない', { codesign: 'exit 1' }],
+  ['コピーの途中で失敗した', { ditto: 'mkdir -p "$2"; exit 1' }],
+  ['最後の入れ替えに失敗した', { mv: 'case "$1" in *new*) exit 1;; esac; /bin/mv "$@"' }],
+]) {
+  test(`更新：${why}ときは、今のアプリをそのまま残して止まる`, (t) => {
+    const env = setup(t, stubs);
+    const result = env.run();
+    assert.notEqual(result.status, 0);
+    assert.equal(env.installed(), 'old');
+    assert.deepEqual(env.names(), ['LightWriter.app']);
+    assert.match(result.stderr, /止まりました/);
+  });
+}

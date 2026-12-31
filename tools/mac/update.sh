@@ -1,0 +1,89 @@
+#!/bin/bash
+#
+# Mac のライトライターを、いちばん新しい版に入れ替える
+#
+#   npm run update:mac                    … main の最新にする
+#   npm run update:mac -- ブランチの名前   … まだ main に入っていない版を試す
+#
+# 守っていること：
+#   - ライトライターが開いている間は入れ替えない
+#   - テスト・組み立て・署名の確認がすべて成功するまで、今のアプリにはさわらない
+#   - 前のアプリは消さず、LightWriter-old-日時.app として残す
+#   - 原稿（書類フォルダーの LightWriter）や設定にはさわらない
+
+set -euo pipefail
+
+APPS="${LIGHTWRITER_APPS_DIR:-/Applications}"
+APP="$APPS/LightWriter.app"
+NEW="$APPS/.LightWriter-new-$$.app"
+STEP="準備"
+
+say() { printf '\n▶ %s\n' "$1"; }
+
+stop() {
+  printf '\n■ 止まりました：%s\n' "$1" >&2
+  exit 1
+}
+
+on_exit() {
+  local status=$?
+  rm -rf "$NEW" # 自分で作った、入れ替え前の仮のコピーだけを片づける
+  if [ "$status" -ne 0 ]; then
+    printf '\n■ 「%s」で止まりました。原稿にはさわっていません。上に出ている文字を Claude に送ってください。\n' "$STEP" >&2
+  fi
+}
+
+check_closed() {
+  if pgrep -x LightWriter > /dev/null; then
+    stop "ライトライターが開いています。⌘+Q で終わらせてから、もう一度実行してください。"
+  fi
+}
+
+main() {
+  local ref="${1:-main}" folder built old
+
+  [ "$(uname)" = "Darwin" ] || stop "この命令は Mac 専用です。"
+  trap on_exit EXIT
+  cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+  check_closed
+
+  STEP="新しいコードを取ってくる"
+  say "$STEP"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || stop "手元のコードに変更があります。消さないように、ここで止めます。"
+  git fetch origin "$ref"
+  git checkout --quiet --detach FETCH_HEAD
+
+  STEP="部品をそろえて、テストする"
+  say "$STEP"
+  npm ci --no-fund --no-audit
+  npm test
+
+  STEP="アプリを組み立てる"
+  say "$STEP（数分かかることがあります）"
+  CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --publish never
+  if [ "$(uname -m)" = "arm64" ]; then folder="dist/mac-arm64"; else folder="dist/mac"; fi
+  built="$folder/LightWriter.app"
+  [ -d "$built" ] || stop "組み立てたアプリが見つかりません。"
+  codesign --verify --deep --strict "$built"
+
+  STEP="新しいアプリに入れ替える"
+  say "$STEP"
+  ditto "$built" "$NEW"
+  check_closed # 組み立てている間に開いたかもしれない
+  old=""
+  if [ -e "$APP" ]; then
+    old="$APPS/LightWriter-old-$(date +%Y%m%d-%H%M%S).app"
+    [ ! -e "$old" ] || stop "同じ名前の控えがあります。少し待ってから、もう一度実行してください。"
+    mv "$APP" "$old"
+  fi
+  if ! mv "$NEW" "$APP"; then
+    if [ -n "$old" ]; then mv "$old" "$APP"; fi # 前のアプリを元の場所に戻す
+    stop "入れ替えに失敗したので、前のアプリに戻しました。"
+  fi
+
+  printf '\n✓ 新しいライトライターが入りました。\n'
+  if [ -n "$old" ]; then printf '  前のアプリ：%s\n' "$old"; fi
+}
+
+# 途中でこのファイル自身が新しい版に変わっても困らないように、全部読みこんでから動かす
+main "$@"; exit
