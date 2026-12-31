@@ -8,6 +8,7 @@
  * - Tab で候補を選ぶと、本文の中にうすい色で「お試し表示」する
  * - Enter で決定、Esc でやめる、入れ替えキー（初期は Ctrl+R）で別の候補に入れ替える
  * - 設定画面で、候補を出すタイミングや入れ替えキーを変える
+ * - 書いた文章は、開いている作品の .txt に自動で保存する。作品の切り替えや、前の版に戻すこともできる
  */
 
 (() => {
@@ -43,9 +44,30 @@
   const statsTotal = document.getElementById('stats-total');
   const statsDays = document.getElementById('stats-days');
   const statsChart = document.getElementById('stats-chart');
+  const workButton = document.getElementById('work-button');
+  const copyButton = document.getElementById('copy-button');
+  const versionsButton = document.getElementById('versions-button');
+  const worksDialog = document.getElementById('works-dialog');
+  const worksList = document.getElementById('works-list');
+  const worksError = document.getElementById('works-error');
+  const workNewForm = document.getElementById('work-new-form');
+  const workNewTitle = document.getElementById('work-new-title');
+  const versionsDialog = document.getElementById('versions-dialog');
+  const versionsList = document.getElementById('versions-list');
+  const versionsError = document.getElementById('versions-error');
+  const versionPreview = document.getElementById('version-preview');
+  const versionRestore = document.getElementById('version-restore');
+  const saveAlert = document.getElementById('save-alert');
+  const saveAlertText = document.getElementById('save-alert-text');
+  const saveRetry = document.getElementById('save-retry');
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
-  const STORAGE_KEY = 'lightwriter:draft';
+  // 前のアプリの原稿。引っ越しのために読むだけで、書きかえも消しもしない
+  const DRAFT_KEY = 'lightwriter:draft';
+  // ファイルに保存できなかった文章の避難場所。保存できたら消す
+  const RESCUE_KEY = 'lightwriter:rescue';
+  const SAVE_DELAY = 400; // 打つ手が止まってから保存するまで
+  const SAVE_MAX_WAIT = 5000; // 打ち続けていても、これだけたったら保存する
   const STATS_KEY = 'lightwriter:stats';
   const CONTEXT_LENGTH = 2000; // 問い合わせに使う「カーソルより前」の文字数
   const TERMINATOR_RE = /[。！？!?][」』）)”]*$/;
@@ -64,27 +86,355 @@
   let composing = false;
   let applying = false; // 候補を反映している最中（このときは次の候補を出さない）
 
-  // ---------- 下書きの自動保存 ----------
-  editor.value = localStorage.getItem(STORAGE_KEY) || '';
+  // ---------- 作品の自動保存（依頼1） ----------
+  let work = null; // 開いている作品 { id, title }。読みこむまでは null
   let saveTimer = null;
-  function scheduleSave() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      localStorage.setItem(STORAGE_KEY, editor.value);
-      localStorage.setItem(STATS_KEY, JSON.stringify(stats));
-    }, 400);
+  let unsavedSince = 0;
+  let restoring = false; // 避難させた文章を戻し終わるまでは、保存も「避難の片づけ」もしない
+
+  /** 本体への頼みごと。つながらなかったときも、失敗として同じ形で返す */
+  async function ask(promise) {
+    try {
+      return await promise;
+    } catch (err) {
+      console.error('アプリ本体とのやりとりに失敗しました', err);
+      return { ok: false, message: 'アプリの中で問題が起きました。' };
+    }
   }
 
+  function saveStats() {
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  }
+
+  function scheduleSave() {
+    if (!work) return;
+    const now = Date.now();
+    unsavedSince = unsavedSince || now;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveWork, Math.max(0, Math.min(SAVE_DELAY, unsavedSince + SAVE_MAX_WAIT - now)));
+  }
+
+  /** 今の文章をファイルに保存する。保存できたら true */
+  async function saveWork() {
+    clearTimeout(saveTimer);
+    unsavedSince = 0;
+    if (!work || restoring) return false;
+    const { id } = work;
+    const text = editor.value;
+    saveStats();
+    return afterSave(id, text, await ask(api.saveWork(id, text)));
+  }
+
+  function afterSave(id, text, result) {
+    if (!result.ok) {
+      let rescued = true;
+      try {
+        localStorage.setItem(RESCUE_KEY, JSON.stringify({ id, text }));
+      } catch {
+        rescued = false;
+      }
+      showSaveAlert(`保存できませんでした。${result.message}${rescued
+        ? '書いた文章は、アプリの中に一時的に残しています。'
+        : '「全文をコピー」で、別の場所に貼り付けて残してください。'}`);
+      return false;
+    }
+    localStorage.removeItem(RESCUE_KEY);
+    saveAlert.hidden = true;
+    if (work && work.id === id) setWork(result.value.work);
+    if (result.value.outside) showToast('ほかのアプリで書きかえた内容を「前の版」に残しました');
+    return true;
+  }
+
+  function showSaveAlert(text) {
+    saveAlertText.textContent = text;
+    saveAlert.hidden = false;
+  }
+
+  function setWork(next) {
+    work = next;
+    workButton.textContent = next.title;
+    document.title = `${next.title} - ライトライター`;
+  }
+
+  /** 開いた作品を画面に出す */
+  function showWork({ work: next, text }) {
+    clearTimeout(saveTimer);
+    unsavedSince = 0;
+    requestId++; // 前の作品の候補が、あとから届いても出さない
+    lastAutoTriggerAt = -1;
+    hidePopup();
+    setWork(next);
+    editor.value = text;
+    editor.readOnly = false;
+    editor.setSelectionRange(text.length, text.length);
+
+    // 今日の記録はそのままに、花だけをこの作品の文字数で数え直す
+    const chars = countChars();
+    if (!stats) stats = Stats.loadStats(localStorage.getItem(STATS_KEY), chars);
+    stats = Stats.rebaseChars(stats, Stats.dayKey(new Date()), chars);
+    saveStats();
+    bestBlooms = null;
+    shownBlooms = -1;
+    updateCharCount();
+  }
+
+  /** 起動したとき：引っ越しをすませて、前に開いていた作品を開く */
+  async function startWorks() {
+    editor.readOnly = true; // 保存先が決まるまでは書けないようにする
+    const result = await ask(api.startWorks(localStorage.getItem(DRAFT_KEY) || ''));
+    if (!result.ok) {
+      showSaveAlert(`作品を開けませんでした。${result.message}今までの原稿は消えていません。`);
+      return;
+    }
+    saveAlert.hidden = true;
+    restoring = localStorage.getItem(RESCUE_KEY) !== null;
+    showWork(result.value);
+    if (result.value.notice) showToast(result.value.notice);
+    await restoreRescue();
+    editor.focus();
+  }
+
+  /** 前回ファイルに保存できなかった文章があれば、その作品に書き戻す */
+  async function restoreRescue() {
+    let rescue = null;
+    try {
+      rescue = JSON.parse(localStorage.getItem(RESCUE_KEY));
+    } catch { /* こわれていたら使わない */ }
+    if (!rescue || typeof rescue.text !== 'string') {
+      restoring = false;
+      return;
+    }
+
+    let opened = await ask(api.openWork(rescue.id));
+    if (!opened.ok) opened = await ask(api.createWork('保存できなかった原稿'));
+    if (!opened.ok) {
+      showSaveAlert(`前回保存できなかった文章を戻せませんでした。${opened.message}`);
+      editor.readOnly = true;
+      work = null;
+      return;
+    }
+    if (opened.value.text !== rescue.text) {
+      const kept = await ask(api.keepVersion(opened.value.work.id, opened.value.text, 'rescue'));
+      if (!kept.ok) {
+        showSaveAlert(`前回保存できなかった文章を戻せませんでした。${kept.message}`);
+        editor.readOnly = true;
+        work = null;
+        return;
+      }
+    }
+    restoring = false;
+    showWork({ work: opened.value.work, text: rescue.text });
+    if (await saveWork()) showToast('前回保存できなかった文章を戻しました');
+  }
+
+  saveRetry.addEventListener('click', async () => {
+    if (!work) await startWorks();
+    else if (await saveWork()) showToast('保存しました');
+  });
+
+  // ---------- 作品の一覧 ----------
+  function showDialogError(label, text) {
+    label.textContent = text;
+    label.hidden = !text;
+  }
+
+  const formatTime = (ms) => new Date(ms).toLocaleString('ja-JP', {
+    year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+
+  function makeButton(text, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button';
+    button.textContent = text;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  /** 大きな字と小さな説明の 2 段でできた、選べる行 */
+  function makePick(title, note, onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pick';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    const small = document.createElement('small');
+    small.textContent = note;
+    button.append(strong, small);
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  async function renderWorks() {
+    const result = await ask(api.listWorks());
+    if (!result.ok) {
+      showDialogError(worksError, result.message);
+      return;
+    }
+    worksList.replaceChildren(...result.value.map((item) => {
+      const row = document.createElement('li');
+      row.className = 'work-row';
+      const isCurrent = item.id === work.id;
+      const note = `${isCurrent ? '今書いている作品 ／ ' : ''}最後の保存 ${formatTime(item.updatedAt)}`;
+      const pick = makePick(item.title, note, () => {
+        if (isCurrent) worksDialog.close();
+        else switchWork(() => api.openWork(item.id));
+      });
+      if (isCurrent) pick.setAttribute('aria-current', 'true');
+      row.append(pick, makeButton('名前を変える', () => editTitle(row, item)));
+      return row;
+    }));
+  }
+
+  /** 一覧の行を、名前の入力欄に変える */
+  function editTitle(row, item) {
+    const form = document.createElement('form');
+    form.className = 'work-row';
+    form.style.flex = '1';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'title-input';
+    input.maxLength = 60;
+    input.value = item.title;
+    input.setAttribute('aria-label', '作品の名前');
+    const ok = makeButton('決定', () => {});
+    ok.type = 'submit';
+    form.append(input, ok, makeButton('やめる', renderWorks));
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      showDialogError(worksError, '');
+      const result = await ask(api.renameWork(item.id, input.value));
+      if (!result.ok) {
+        showDialogError(worksError, result.message);
+        return;
+      }
+      if (item.id === work.id) setWork(result.value);
+      await renderWorks();
+    });
+    row.replaceChildren(form);
+    input.focus();
+    input.select();
+  }
+
+  /** 今の作品を保存してから、別の作品に移る。保存できなければ移らない */
+  let switching = false;
+  async function switchWork(openNext) {
+    if (switching) return;
+    switching = true;
+    try {
+      showDialogError(worksError, '');
+      if (!await saveWork()) {
+        showDialogError(worksError, '今の作品を保存できていないので、切り替えられません。');
+        return;
+      }
+      const result = await ask(openNext());
+      if (!result.ok) {
+        showDialogError(worksError, result.message);
+        return;
+      }
+      showWork(result.value);
+      worksDialog.close();
+    } finally {
+      switching = false;
+    }
+  }
+
+  workButton.addEventListener('click', async () => {
+    if (!work) return;
+    hidePopup();
+    showDialogError(worksError, '');
+    workNewTitle.value = '';
+    await renderWorks();
+    if (!worksDialog.open) worksDialog.showModal();
+  });
+  workNewForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    switchWork(() => api.createWork(workNewTitle.value));
+  });
+  worksDialog.addEventListener('close', () => editor.focus());
+
+  // ---------- 前の版 ----------
+  const VERSION_REASONS = {
+    timer: '10 分ごとの控え',
+    shrink: '大きく減る前',
+    restore: '前の版に戻す前',
+    outside: 'ほかのアプリで書いた内容',
+    rescue: '書き戻す前',
+  };
+  let pickedVersion = null; // { id, text }
+
+  function clearPickedVersion() {
+    pickedVersion = null;
+    versionPreview.value = '';
+    versionRestore.disabled = true;
+  }
+
+  versionsButton.addEventListener('click', async () => {
+    if (!work) return;
+    hidePopup();
+    clearPickedVersion();
+    await saveWork();
+    const result = await ask(api.listVersions(work.id));
+    showDialogError(versionsError, result.ok ? '' : result.message);
+    const versions = result.ok ? result.value : [];
+    versionsList.replaceChildren(...versions.map((version) => {
+      const row = document.createElement('li');
+      const note = `${VERSION_REASONS[version.reason]} ／ ${version.chars.toLocaleString()} 字`;
+      row.append(makePick(formatTime(version.savedAt), note, (event) => pickVersion(version, event.currentTarget)));
+      return row;
+    }));
+    if (result.ok && versions.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'empty';
+      empty.textContent = 'まだ前の版はありません。書き進めると、ここに増えていきます。';
+      versionsList.append(empty);
+    }
+    if (!versionsDialog.open) versionsDialog.showModal();
+  });
+
+  async function pickVersion(version, button) {
+    clearPickedVersion();
+    for (const other of versionsList.querySelectorAll('.pick')) other.removeAttribute('aria-current');
+    button.setAttribute('aria-current', 'true');
+    const result = await ask(api.readVersion(work.id, version.id));
+    if (button.getAttribute('aria-current') !== 'true') return; // 待っている間に別の版を選んだ
+    showDialogError(versionsError, result.ok ? '' : result.message);
+    if (!result.ok) return;
+    pickedVersion = { id: version.id, text: result.value };
+    versionPreview.value = result.value;
+    versionPreview.scrollTop = 0;
+    versionRestore.disabled = false;
+  }
+
+  versionRestore.addEventListener('click', async () => {
+    if (!pickedVersion) return;
+    const { text } = pickedVersion;
+    versionRestore.disabled = true;
+    // 戻す前の文章も必ず残す。残せなければ戻さない
+    const kept = await ask(api.keepVersion(work.id, editor.value, 'restore'));
+    if (!kept.ok) {
+      showDialogError(versionsError, kept.message);
+      versionRestore.disabled = false;
+      return;
+    }
+    versionsDialog.close();
+    replaceRange(0, editor.value.length, text);
+    if (editor.value !== text) editor.value = text;
+    if (await saveWork()) showToast('前の版に戻しました');
+  });
+  versionsDialog.addEventListener('close', () => editor.focus());
+
   // ---------- 書いた文字数の記録（提案G） ----------
-  let stats = Stats.loadStats(localStorage.getItem(STATS_KEY), countChars());
+  let stats = null; // 作品を開いたときに読みこむ
 
   function recordStats(chars) {
     stats = Stats.recordChars(stats, Stats.dayKey(new Date()), chars);
   }
 
   function openStats() {
+    if (!stats) return;
     recordStats(countChars());
-    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    saveStats();
     const key = Stats.dayKey(new Date());
     statsToday.textContent = `${Stats.todayChars(stats, key).toLocaleString()} 字`;
     statsTotal.textContent = `${Stats.totalChars(stats).toLocaleString()} 字`;
@@ -119,10 +469,19 @@
   charCount.addEventListener('click', openStats);
   bouquet.addEventListener('click', openStats);
   statsDialog.addEventListener('close', () => editor.focus());
-  // アプリを閉じるときも、下書きと記録を保存しておく
+  // アプリを閉じるときも、作品と記録を保存しておく（書き終わるまで待つ）
   window.addEventListener('beforeunload', () => {
-    localStorage.setItem(STORAGE_KEY, editor.value);
-    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+    if (!work || restoring) return;
+    clearTimeout(saveTimer);
+    saveStats();
+    const text = editor.value;
+    let result;
+    try {
+      result = api.saveWorkNow(work.id, text);
+    } catch {
+      result = { ok: false, message: '' };
+    }
+    afterSave(work.id, text, result);
   });
 
   function countChars() {
@@ -130,6 +489,7 @@
   }
 
   function updateCharCount() {
+    if (!stats) return; // 作品を開く前の「0 文字」を記録しない
     const chars = countChars();
     charCount.textContent = `${chars.toLocaleString()} 文字`;
     recordStats(chars);
@@ -203,24 +563,26 @@
     toastTimer = setTimeout(() => { toast.hidden = true; }, 1800);
   }
 
-  // ---------- 全文をクリップボードに保存（Cmd+S / Ctrl+S） ----------
+  // ---------- 全文をコピー（ボタン） ----------
   async function copyAllToClipboard() {
-    localStorage.setItem(STORAGE_KEY, editor.value); // アプリの中の下書きもすぐ保存
+    let copied = false;
     try {
-      await api.copyToClipboard(editor.value);
-      showToast('保存しました（全文をクリップボードにコピー）');
+      copied = await api.copyToClipboard(editor.value);
     } catch (err) {
-      console.error('クリップボードへの保存に失敗しました', err);
-      showToast('保存できませんでした');
+      console.error('クリップボードへのコピーに失敗しました', err);
     }
+    showToast(copied ? '全文をコピーしました' : 'コピーできませんでした');
+    editor.focus();
   }
+  copyButton.addEventListener('click', copyAllToClipboard);
 
+  // ---------- ファイルに保存（Cmd+S / Ctrl+S） ----------
   // エディターの外（設定画面など）でも効くように、ウィンドウ全体で受けとる
   window.addEventListener('keydown', (event) => {
     if (event.isComposing || composing || event.target === keyInput) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyS') {
       event.preventDefault();
-      copyAllToClipboard();
+      saveWork().then((saved) => { if (saved) showToast('保存しました'); });
     }
   });
 
@@ -651,6 +1013,5 @@
   settingsDialog.addEventListener('close', () => editor.focus());
 
   // ---------- 起動時 ----------
-  api.getSettings().then(applySettings).catch(() => applySettings(settings));
-  editor.focus();
+  api.getSettings().then(applySettings).catch(() => applySettings(settings)).then(startWorks);
 })();

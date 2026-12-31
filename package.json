@@ -53,7 +53,10 @@
       "identity": "-",
       "darkModeSupport": true,
       "hardenedRuntime": false,
-      "notarize": false
+      "notarize": false,
+      "extendInfo": {
+        "NSDocumentsFolderUsageDescription": "書いた作品を、書類フォルダーの中の LightWriter に保存するために使います。"
+      }
     },
     "dmg": {
       "title": "LightWriter ${version}",

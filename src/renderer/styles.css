@@ -445,3 +445,86 @@ body {
 .bar-col.today .bar-label { color: var(--text); }
 .stats .small { font-size: 11px; margin: 0 0 10px; }
 .stats .actions { display: flex; justify-content: flex-end; }
+
+/* ---- 作品と前の版（依頼1） ---- */
+.toolbar .button, .toolbar .chip, .toolbar .link-button, .logo { white-space: nowrap; }
+.toolbar .work-button {
+  min-width: 48px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 860px) {
+  .toolbar { gap: 8px; padding: 8px 10px; }
+  .toolbar .chip { display: none; }
+}
+.save-alert {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--wine);
+  color: #fffaf0;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+}
+.save-alert[hidden] { display: none; }
+.save-alert span { flex: 1; }
+.save-alert .button { white-space: nowrap; }
+
+.dialog-error { color: var(--add); margin: 0 0 8px; }
+.dialog-error[hidden] { display: none; }
+.settings input[type="text"].title-input, .work-new input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
+}
+.works { width: min(520px, 92vw); }
+.work-new { display: flex; gap: 8px; margin-bottom: 12px; }
+.work-new .button, .work-row .button { white-space: nowrap; }
+.works-list, .versions-list { list-style: none; margin: 0 0 12px; padding: 0; overflow-y: auto; }
+.works-list { max-height: 44vh; }
+.work-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.pick {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.pick:hover { border-color: var(--gold); }
+.pick strong { display: block; font-weight: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick small { color: var(--muted); font-size: 11px; }
+.pick[aria-current="true"] { background: var(--replace-bg); }
+.versions { width: min(820px, 94vw); }
+.versions-body { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 12px; height: 48vh; margin-bottom: 10px; }
+.versions-list { margin: 0; min-height: 0; }
+.versions-list .pick { width: 100%; }
+.version-preview {
+  resize: none;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
+  font-size: 15px;
+  line-height: 1.9;
+}

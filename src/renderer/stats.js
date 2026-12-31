@@ -28,6 +28,9 @@
 
   const toCount = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.floor(Number(v)) : 0);
 
+  // start は、作品を切り替えたときにマイナスになることがある（rebaseChars を参照）
+  const toStart = (v) => (Number.isFinite(Number(v)) ? Math.floor(Number(v)) : 0);
+
   /** 保存してあった記録を読みこむ。こわれていたら、今の文字数から新しく始める */
   function loadStats(raw, currentChars) {
     let src = null;
@@ -43,7 +46,7 @@
     const days = {};
     for (const [key, day] of Object.entries(src.days)) {
       if (!DATE_RE.test(key) || !day || typeof day !== 'object') continue;
-      days[key] = { start: toCount(day.start), net: toCount(day.net) };
+      days[key] = { start: toStart(day.start), net: toCount(day.net) };
     }
     return { version: VERSION, archived: toCount(src.archived), days };
   }
@@ -65,6 +68,16 @@
       delete days[old];
     }
     return { version: VERSION, archived, days };
+  }
+
+  /**
+   * 別の作品を開いたとき：「今日書いた文字数」はそのままに、数え始めの位置だけを新しい作品に合わせる
+   */
+  function rebaseChars(stats, key, chars) {
+    const next = recordChars(stats, key, chars);
+    const net = todayChars(stats, key);
+    next.days[key] = { start: toCount(chars) - net, net };
+    return next;
   }
 
   function todayChars(stats, key) {
@@ -92,5 +105,5 @@
     return out;
   }
 
-  return { dayKey, loadStats, recordChars, todayChars, totalChars, writingDays, recentDays, KEEP_DAYS };
+  return { dayKey, loadStats, recordChars, rebaseChars, todayChars, totalChars, writingDays, recentDays, KEEP_DAYS };
 });

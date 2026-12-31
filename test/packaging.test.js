@@ -61,3 +61,11 @@ test('.dmg の窓：背景画像の大きさと、アイコンの位置が設定
   assert.deepEqual([app.x, app.y], [bg.APP_POS.x, bg.APP_POS.y]);
   assert.deepEqual([apps.x, apps.y, apps.path], [bg.APPS_POS.x, bg.APPS_POS.y, '/Applications']);
 });
+
+test('アプリの名前と番号は変えない（変えると、今までの原稿や設定の保存場所がずれる）', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.name, 'lightwriter');
+  assert.equal(pkg.productName, 'LightWriter');
+  assert.equal(pkg.build.productName, 'LightWriter');
+  assert.equal(pkg.build.appId, 'io.github.mikoto-heartbeat.lightwriter');
+});

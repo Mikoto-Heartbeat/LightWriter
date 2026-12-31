@@ -17,4 +17,16 @@ contextBridge.exposeInMainWorld('lightwriter', {
   saveSettings: (settings) => ipcRenderer.invoke('lw:settings:set', settings),
   getDatabaseInfo: () => ipcRenderer.invoke('lw:db:info'),
   copyToClipboard: (text) => ipcRenderer.invoke('lw:clipboard:write', String(text)),
+
+  // 作品と前の版。どれも { ok: true, value } か { ok: false, message } が返る
+  startWorks: (draft) => ipcRenderer.invoke('lw:works:start', String(draft)),
+  listWorks: () => ipcRenderer.invoke('lw:works:list'),
+  createWork: (title) => ipcRenderer.invoke('lw:works:create', String(title)),
+  openWork: (id) => ipcRenderer.invoke('lw:works:open', String(id)),
+  renameWork: (id, title) => ipcRenderer.invoke('lw:works:rename', String(id), String(title)),
+  saveWork: (id, text) => ipcRenderer.invoke('lw:works:save', String(id), String(text)),
+  saveWorkNow: (id, text) => ipcRenderer.sendSync('lw:works:save-now', String(id), String(text)),
+  listVersions: (id) => ipcRenderer.invoke('lw:versions:list', String(id)),
+  readVersion: (id, versionId) => ipcRenderer.invoke('lw:versions:read', String(id), String(versionId)),
+  keepVersion: (id, text, reason) => ipcRenderer.invoke('lw:versions:keep', String(id), String(text), String(reason)),
 });
