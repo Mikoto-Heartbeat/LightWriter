@@ -17,6 +17,7 @@ APPS="${LIGHTWRITER_APPS_DIR:-/Applications}"
 APP="$APPS/LightWriter.app"
 NEW="$APPS/.LightWriter-new-$$.app"
 STEP="準備"
+DONE=""
 
 say() { printf '\n▶ %s\n' "$1"; }
 
@@ -25,11 +26,12 @@ stop() {
   exit 1
 }
 
+# Mac の bash は、エラーで止まっても「成功」と伝えることがあるので、最後まで進んだかを自分で覚えておく
 on_exit() {
-  local status=$?
   rm -rf "$NEW" # 自分で作った、入れ替え前の仮のコピーだけを片づける
-  if [ "$status" -ne 0 ]; then
+  if [ -z "$DONE" ]; then
     printf '\n■ 「%s」で止まりました。原稿にはさわっていません。上に出ている文字を Claude に送ってください。\n' "$STEP" >&2
+    exit 1
   fi
 }
 
@@ -59,7 +61,7 @@ main() {
   npm test
 
   STEP="アプリを組み立てる"
-  say "$STEP（数分かかることがあります）"
+  say "${STEP}（数分かかることがあります）"
   CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dir --publish never
   if [ "$(uname -m)" = "arm64" ]; then folder="dist/mac-arm64"; else folder="dist/mac"; fi
   built="$folder/LightWriter.app"
@@ -81,6 +83,7 @@ main() {
     stop "入れ替えに失敗したので、前のアプリに戻しました。"
   fi
 
+  DONE=1
   printf '\n✓ 新しいライトライターが入りました。\n'
   if [ -n "$old" ]; then printf '  前のアプリ：%s\n' "$old"; fi
 }

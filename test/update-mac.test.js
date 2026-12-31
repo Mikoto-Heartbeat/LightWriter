@@ -88,3 +88,8 @@ for (const [why, stubs] of [
     assert.match(result.stderr, /止まりました/);
   });
 }
+
+test('更新：Mac の古い bash が読み違える書き方（$名前のすぐあとに日本語）をしない', () => {
+  const risky = fs.readFileSync(SCRIPT, 'utf8').split('\n').filter((line) => /\$[A-Za-z_]\w*[^\x00-\x7F]/.test(line));
+  assert.deepEqual(risky, []);
+});
