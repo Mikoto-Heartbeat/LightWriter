@@ -13,6 +13,7 @@
 const nodeFs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { cleanNames } = require('../core/names');
 
 const VERSION_INTERVAL_MS = 10 * 60 * 1000;
 // 前の版を残す日数。null にすると全部残す（みことの決定：30 日分）
@@ -147,6 +148,7 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
           hash: String(w.hash || ''),
           openedAt: Number(w.openedAt) || 0,
           versionClock: Number(w.versionClock) || 0,
+          names: cleanNames(w.names),
         }));
       return { ...empty, currentId: src.currentId || null, draftHash: src.draftHash || null, works };
     } catch {
@@ -161,7 +163,7 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
   }
 
   function addEntry(file, text, versionClock) {
-    const entry = { id: crypto.randomUUID(), file, hash: text === null ? '' : hashOf(text), openedAt: 0, versionClock };
+    const entry = { id: crypto.randomUUID(), file, hash: text === null ? '' : hashOf(text), openedAt: 0, versionClock, names: [] };
     index.works.push(entry);
     return entry;
   }
@@ -201,7 +203,7 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
   }
 
   const fileOf = (entry) => path.join(dir, entry.file);
-  const describe = (entry) => ({ id: entry.id, title: titleOf(entry.file) });
+  const describe = (entry) => ({ id: entry.id, title: titleOf(entry.file), names: entry.names });
 
   // ---------- 作品 ----------
 
@@ -249,6 +251,14 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
     if (taken) throw new LibraryError('同じ名前の作品があります。別の名前にしてください。');
     fs.renameSync(fileOf(entry), path.join(dir, file));
     entry.file = file;
+    flush();
+    return describe(entry);
+  }
+
+  /** 登場人物の名前（作品ごと）を覚える */
+  function setNames(id, names) {
+    const entry = find(id);
+    entry.names = cleanNames(names);
     flush();
     return describe(entry);
   }
@@ -373,7 +383,7 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
     return { ...create(EMPTY_TITLE), notice: unreadable };
   }
 
-  return { start, list, create, open, rename, save, listVersions, readVersion, keepVersion, flush };
+  return { start, list, create, open, rename, setNames, save, listVersions, readVersion, keepVersion, flush };
 }
 
 module.exports = {

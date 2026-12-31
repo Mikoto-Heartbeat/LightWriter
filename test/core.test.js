@@ -76,6 +76,7 @@ test('何も当てはまらない文では候補は空', () => {
 test('設定はおかしな値を受けつけない', () => {
   assert.deepEqual(sanitize({ triggerMode: 'evil', maxCandidates: 999, fontSize: 'x' }), {
     triggerMode: 'auto',
+    suggestInDialogue: false,
     maxCandidates: 6,
     fontSize: 18,
     reshuffleKey: 'Mod+R',

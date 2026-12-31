@@ -11,8 +11,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('lightwriter', {
   // text: カーソルより前の文章 / fullText: 文章全体 / page: 入れ替えた回数
-  analyze: (text, fullText, page) =>
-    ipcRenderer.invoke('lw:analyze', { text: String(text), fullText: String(fullText), page: Number(page) }),
+  // auto: 「。」で自動で出すときは true / names: 登場人物の名前
+  analyze: ({ text, fullText, page, auto, names }) => ipcRenderer.invoke('lw:analyze', {
+    text: String(text), fullText: String(fullText), page: Number(page), auto: auto === true, names: Array.from(names, String),
+  }),
   getSettings: () => ipcRenderer.invoke('lw:settings:get'),
   saveSettings: (settings) => ipcRenderer.invoke('lw:settings:set', settings),
   getDatabaseInfo: () => ipcRenderer.invoke('lw:db:info'),
@@ -24,6 +26,7 @@ contextBridge.exposeInMainWorld('lightwriter', {
   createWork: (title) => ipcRenderer.invoke('lw:works:create', String(title)),
   openWork: (id) => ipcRenderer.invoke('lw:works:open', String(id)),
   renameWork: (id, title) => ipcRenderer.invoke('lw:works:rename', String(id), String(title)),
+  setWorkNames: (id, names) => ipcRenderer.invoke('lw:works:names', String(id), String(names)),
   saveWork: (id, text) => ipcRenderer.invoke('lw:works:save', String(id), String(text)),
   saveWorkNow: (id, text) => ipcRenderer.sendSync('lw:works:save-now', String(id), String(text)),
   listVersions: (id) => ipcRenderer.invoke('lw:versions:list', String(id)),

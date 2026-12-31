@@ -11,9 +11,10 @@
 const path = require('path');
 const { app, BrowserWindow, ipcMain, shell, clipboard, nativeImage } = require('electron');
 const { loadDatabase } = require('../core/database');
-const { extractLastSentence } = require('../core/sentence');
+const { extractLastSentence, isInDialogue } = require('../core/sentence');
 const { suggest } = require('../core/suggester');
 const { findUsedIds } = require('../core/usage');
+const { cleanNames } = require('../core/names');
 const { createSettingsStore } = require('./settings');
 const { createLibrary, describeError, MAX_TEXT_LENGTH } = require('./library');
 
@@ -72,12 +73,15 @@ function registerIpc() {
     const page = Number.isInteger(payload.page) ? Math.min(Math.max(payload.page, 0), MAX_PAGE) : 0;
 
     const settings = settingsStore.load();
+    // 会話文の中では、自動では出さない（自分で呼び出したときは出す）
+    if (payload.auto === true && !settings.suggestInDialogue && isInDialogue(text)) return null;
     const result = suggest(found.sentence, db, {
       maxReplacements: settings.maxCandidates,
       maxAdditions: settings.maxCandidates,
       page,
       exclude: findUsedIds(fullText, db),
       genre: settings.genre,
+      names: cleanNames(payload.names),
     });
 
     return {
@@ -144,6 +148,7 @@ function registerLibraryIpc() {
   handle('lw:works:create', (lib, title) => lib.create(title));
   handle('lw:works:open', (lib, id) => lib.open(id));
   handle('lw:works:rename', (lib, id, title) => lib.rename(id, title));
+  handle('lw:works:names', (lib, id, names) => lib.setNames(id, names));
   handle('lw:works:save', (lib, id, text) => lib.save(id, text));
   handle('lw:versions:list', (lib, id) => lib.listVersions(id));
   handle('lw:versions:read', (lib, id, versionId) => lib.readVersion(id, versionId));

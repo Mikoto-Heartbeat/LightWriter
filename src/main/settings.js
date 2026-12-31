@@ -15,6 +15,8 @@ const DEFAULTS = Object.freeze({
   // 'auto'  : 「。」を打ったら自動で候補を出す
   // 'manual': Ctrl+Enter（Mac は Cmd+Enter）を押したときだけ候補を出す
   triggerMode: 'auto',
+  // 会話文（「」の中）でも、自動で候補を出すか
+  suggestInDialogue: false,
   // 1 つの段に出す候補の数
   maxCandidates: 3,
   // エディターの文字の大きさ
@@ -54,6 +56,7 @@ function sanitize(input) {
   const src = input && typeof input === 'object' ? input : {};
   return {
     triggerMode: src.triggerMode === 'manual' ? 'manual' : 'auto',
+    suggestInDialogue: src.suggestInDialogue === true,
     maxCandidates: clampInt(src.maxCandidates, 1, 6, DEFAULTS.maxCandidates),
     fontSize: clampInt(src.fontSize, 12, 32, DEFAULTS.fontSize),
     reshuffleKey: isValidShortcut(src.reshuffleKey) ? src.reshuffleKey : DEFAULTS.reshuffleKey,

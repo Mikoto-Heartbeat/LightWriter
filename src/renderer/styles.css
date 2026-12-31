@@ -8,7 +8,7 @@
   --line: #27335f;
   --gold: #e9cf8e;        /* 金の細い線 */
   --wine: #a3203f;        /* ワインレッド */
-  /* 上段（言い換え）は月明かりの青、下段（要素を足す）はワインレッドで色分け */
+  /* 上段（差し替え）は月明かりの青、下段（要素を足す）はワインレッドで色分け */
   --replace: #9db8f0;
   --replace-bg: rgba(157, 184, 240, 0.12);
   --add: #e0708f;
@@ -313,7 +313,7 @@ body {
   cursor: pointer;
 }
 .settings input.key-input:focus { outline: 2px solid var(--gold); }
-.settings input[type="radio"] { accent-color: var(--wine); }
+.settings input[type="radio"], .settings input[type="checkbox"] { accent-color: var(--wine); }
 .settings .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 /* ---- 小さなお知らせ ---- */
@@ -527,4 +527,26 @@ body {
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
   font-size: 15px;
   line-height: 1.9;
+}
+
+/* ---- 候補が書く手を止めないように（依頼2） ---- */
+.section-hint { margin-left: 8px; font-weight: normal; color: var(--muted); }
+.popup::-webkit-scrollbar { width: 8px; }
+.popup::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 4px; }
+/* 途中を直しているときの低い吹き出し */
+.popup.compact { max-height: calc(var(--editor-font-size) * 8); padding: 4px 8px 6px; font-size: 13px; }
+.popup.compact .popup-head { margin-bottom: 0; }
+.popup.compact .suggest-section { margin-top: 3px; padding: 1px 8px; }
+.popup.compact .section-title { margin-bottom: 0; }
+.popup.compact .candidate { padding: 0 6px; line-height: 1.5; }
+.names-label { display: block; margin-bottom: 4px; }
+.names-input {
+  width: 100%;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
 }
