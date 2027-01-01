@@ -14,6 +14,10 @@
     <span id="mode-label" class="chip"></span>
     <span class="spacer"></span>
     <button id="char-count" type="button" class="link-button muted" title="書いた文字数の記録を見る">0 文字</button>
+    <button id="word-button" type="button" class="button" title="選んだ言葉を、次の見直しで出す" hidden></button>
+    <button id="mark-button" type="button" class="button">伏線の印</button>
+    <button id="review-list-button" type="button" class="button" title="伏線の糸、設定と時間、テーマの濃さを見る">一覧</button>
+    <button id="review-button" type="button" class="button primary" title="確かめることを、5 枚まで 1 枚ずつ見る">見直す</button>
     <button id="copy-button" type="button" class="button">全文をコピー</button>
     <button id="versions-button" type="button" class="button">前の版</button>
     <button id="settings-button" type="button" class="button">設定</button>
@@ -65,6 +69,9 @@
       </section>
     </div>
   </main>
+
+  <!-- 物語の見直し。中身は review.js が組み立てる -->
+  <section id="review" class="review" tabindex="-1" aria-label="物語の見直し" hidden></section>
 
   <!-- 設定画面（STEP6） -->
   <dialog id="settings-dialog" class="settings">
@@ -204,6 +211,9 @@
   <script src="ruler.js"></script>
   <script src="search.js"></script>
   <script src="carets.js"></script>
+  <script src="review-core.js"></script>
+  <script src="review-state.js"></script>
+  <script src="review.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

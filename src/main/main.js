@@ -19,6 +19,7 @@ const { createSettingsStore } = require('./settings');
 const { createWindowStateStore, fitToDisplays, MIN_WIDTH, MIN_HEIGHT } = require('./window-state');
 const { buildMenuTemplate } = require('./menu');
 const { createLibrary, describeError, MAX_TEXT_LENGTH } = require('./library');
+const { createReviewStore } = require('./reviews');
 
 // 画面から受け取る文章の長さの上限（大きすぎるデータで固まらないように）
 const MAX_INPUT_LENGTH = 2000;
@@ -128,6 +129,7 @@ function registerIpc() {
   });
 
   registerLibraryIpc();
+  registerReviewIpc();
 }
 
 // ---------- 作品の保存と、前の版（依頼1） ----------
@@ -174,6 +176,22 @@ function registerLibraryIpc() {
       lib.flush();
       return result;
     });
+  });
+}
+
+// ---------- 物語の見直しの記録 ----------
+
+function registerReviewIpc() {
+  let store = null;
+  const reviews = (work) => attempt((lib) => {
+    store = store || createReviewStore({ dataDir: app.getPath('userData'), hasWork: lib.has });
+    return work(store);
+  });
+  ipcMain.handle('lw:reviews:load', (_event, id) => reviews((s) => s.load(id)));
+  ipcMain.handle('lw:reviews:save', (_event, id, json) => reviews((s) => s.save(id, json)));
+  // 窓を閉じる直前の保存
+  ipcMain.on('lw:reviews:save-now', (event, id, json) => {
+    event.returnValue = reviews((s) => s.save(id, json));
   });
 }
 

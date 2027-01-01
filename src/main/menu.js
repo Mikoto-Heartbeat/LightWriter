@@ -7,7 +7,7 @@
 
 const separator = { type: 'separator' };
 
-/** @param {{ send: (command: 'save' | 'find') => void }} options send：選ばれたことを画面に伝える */
+/** @param {{ send: (command: 'save' | 'find' | 'mark' | 'review') => void }} options send：選ばれたことを画面に伝える */
 function buildMenuTemplate({ send }) {
   return [
     {
@@ -44,6 +44,9 @@ function buildMenuTemplate({ send }) {
         { label: 'すべてを選択', role: 'selectAll' },
         separator,
         { label: '探す・置き換える…', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
+        separator,
+        { label: '伏線の印をつける・外す', accelerator: 'CmdOrCtrl+D', click: () => send('mark') },
+        { label: '見直す', click: () => send('review') },
       ],
     },
     {

@@ -80,7 +80,7 @@
   const STATS_KEY = 'lightwriter:stats';
   const CONTEXT_LENGTH = 2000; // 問い合わせに使う「カーソルより前」の文字数
   const TERMINATOR_RE = /[。！？!?][」』）)”]*$/;
-  const RESERVED_SHORTCUTS = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Mod+S'];
+  const RESERVED_SHORTCUTS = ['Mod+A', 'Mod+C', 'Mod+V', 'Mod+X', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Mod+S', 'Mod+D'];
   const KEY_HELP_TEXT = keyHelp.textContent;
 
   let settings = {
@@ -188,6 +188,7 @@
     editor.setSelectionRange(position, position);
     centerCaret({ instant: true });
     refreshFind();
+    review.open(next.id);
 
     // 今日の記録はそのままに、花だけをこの作品の文字数で数え直す
     const chars = countChars();
@@ -251,6 +252,59 @@
   saveRetry.addEventListener('click', async () => {
     if (!work) await startWorks();
     else await saveByHand();
+  });
+
+  // ---------- 物語の見直し ----------
+  const markButton = document.getElementById('mark-button');
+  const wordButton = document.getElementById('word-button');
+  const review = window.LightWriterReview.createReview({
+    api,
+    root: document.getElementById('review'),
+    behind: [document.querySelector('.toolbar'), findBar, document.querySelector('.workspace'), bouquet],
+    getText: () => editor.value,
+    getWork: () => work,
+    setNames: saveNames,
+    showToast,
+    drawMarks(places) {
+      ruler.update(editor.value);
+      if (places.length === 0) CSS.highlights.delete('foreshadow');
+      else CSS.highlights.set('foreshadow', new Highlight(...ruler.rangesBetween(places)));
+    },
+    onLeave(position) {
+      editor.focus({ preventScroll: true });
+      if (position === undefined) return;
+      editor.setSelectionRange(position, position);
+      centerCaret({ instant: true });
+    },
+  });
+
+  function toggleMark() {
+    if (!work || composing || document.querySelector('dialog[open]')) return;
+    review.toggleMark(editor.selectionStart, editor.selectionEnd);
+    editor.focus({ preventScroll: true });
+  }
+  function openReview(show) {
+    if (!work || review.isOpen() || document.querySelector('dialog[open]')) return;
+    hidePopup();
+    show();
+  }
+
+  markButton.title = `カーソルのある文に、伏線の印をつける（${IS_MAC ? 'Cmd' : 'Ctrl'}+D）。もう一度で外れる`;
+  markButton.addEventListener('click', toggleMark);
+  document.getElementById('review-button').addEventListener('click', () => openReview(review.start));
+  document.getElementById('review-list-button').addEventListener('click', () => openReview(review.showList));
+  // 短い言葉を選んだときだけ、「探す言葉」に足すボタンを出す
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement !== editor) return;
+    const picked = editor.value.slice(editor.selectionStart, editor.selectionEnd).trim();
+    wordButton.hidden = !picked || picked.length > 10 || /[\n。、]/.test(picked);
+    wordButton.dataset.word = picked;
+    wordButton.textContent = `「${picked}」を探す`;
+  });
+  wordButton.addEventListener('click', () => {
+    wordButton.hidden = true;
+    review.addWord(wordButton.dataset.word);
+    editor.focus({ preventScroll: true });
   });
 
   // ---------- 作品の一覧 ----------
@@ -495,6 +549,7 @@
   statsDialog.addEventListener('close', () => editor.focus());
   // アプリを閉じるときも、作品と記録を保存しておく（書き終わるまで待つ）
   window.addEventListener('beforeunload', () => {
+    review.saveNow();
     if (!work || restoring) return;
     clearTimeout(saveTimer);
     saveStats();
@@ -613,6 +668,11 @@
       event.preventDefault();
       saveByHand();
     }
+    // Mac の Ctrl+D は「次の文字を消す」なので、Cmd だけを使う
+    if ((IS_MAC ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === 'KeyD' && !event.defaultPrevented) {
+      event.preventDefault();
+      if (!event.repeat) toggleMark();
+    }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
       event.preventDefault();
       openFind();
@@ -621,6 +681,8 @@
   api.onMenu((command) => {
     if (command === 'save') saveByHand();
     if (command === 'find') openFind();
+    if (command === 'mark') toggleMark();
+    if (command === 'review') openReview(review.start);
   });
 
   // ---------- キーの名前 ----------
@@ -692,6 +754,7 @@
   editor.addEventListener('input', (event) => {
     centerCaret({ instant: event.isComposing || composing });
     refreshFind();
+    review.textChanged();
   });
   // 自分でスクロールして読み返している間は動かさない
   editor.addEventListener('wheel', () => { glide = null; }, { passive: true });
@@ -702,7 +765,7 @@
   let matchIndex = -1;
 
   function openFind() {
-    if (!work || document.querySelector('dialog[open]')) return;
+    if (!work || review.isOpen() || document.querySelector('dialog[open]')) return;
     hidePopup();
     const selected = editor.value.slice(editor.selectionStart, editor.selectionEnd);
     if (selected && !selected.includes('\n')) findInput.value = selected;
@@ -1217,7 +1280,7 @@
       return;
     }
     if (RESERVED_SHORTCUTS.includes(shortcut)) {
-      keyHelp.textContent = `${keyLabel(shortcut)} はコピーや元に戻すで使うので選べません。`;
+      keyHelp.textContent = `${keyLabel(shortcut)} はコピーや伏線の印などで使うので選べません。`;
       return;
     }
     keyInput.dataset.value = shortcut;
@@ -1249,6 +1312,13 @@
 
   settingsCancel.addEventListener('click', () => settingsDialog.close());
 
+  async function saveNames(value) {
+    const { id } = work;
+    const result = await ask(api.setWorkNames(id, value));
+    if (!result.ok) showToast(`名前を保存できませんでした。${result.message}`);
+    else if (work && work.id === id) setWork(result.value);
+  }
+
   settingsForm.addEventListener('submit', async () => {
     const form = settingsForm.elements;
     const saved = await api.saveSettings({
@@ -1263,9 +1333,7 @@
     });
     applySettings(saved);
     if (work && form.workNames.value !== work.names.join('、')) {
-      const result = await ask(api.setWorkNames(work.id, form.workNames.value));
-      if (result.ok) setWork(result.value);
-      else showToast(`名前を保存できませんでした。${result.message}`);
+      await saveNames(form.workNames.value);
     }
     editor.focus();
   });

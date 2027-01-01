@@ -103,7 +103,33 @@
       return ranges;
     }
 
-    return { update, lineTop, rangesOf };
+    /** 改行をまたいでもよい範囲 { a, b }（印の線を引くために使う） */
+    function rangesBetween(places) {
+      const starts = [];
+      let at = 0;
+      for (const line of lines) {
+        starts.push(at);
+        at += line.length + 1;
+      }
+      const pointAt = (offset) => {
+        let low = 0;
+        let high = starts.length - 1;
+        while (low < high) {
+          const middle = Math.ceil((low + high) / 2);
+          if (starts[middle] <= offset) low = middle;
+          else high = middle - 1;
+        }
+        return [boxes[low].firstChild, Math.min(offset - starts[low], lines[low].length)];
+      };
+      return places.map(({ a, b }) => {
+        const range = document.createRange();
+        range.setStart(...pointAt(a));
+        range.setEnd(...pointAt(b));
+        return range;
+      });
+    }
+
+    return { update, lineTop, rangesOf, rangesBetween };
   }
 
   return { changedLines, createRuler };

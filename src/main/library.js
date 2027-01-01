@@ -14,6 +14,7 @@ const nodeFs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { cleanNames } = require('../core/names');
+const { writeAtomic: writeFileAtomic } = require('./atomic');
 
 const VERSION_INTERVAL_MS = 10 * 60 * 1000;
 // 前の版を残す日数。null にすると全部残す（みことの決定：30 日分）
@@ -28,7 +29,6 @@ const MAX_TEXT_LENGTH = 20_000_000;
 const MAX_TITLE_BYTES = 180;
 const DRAFT_TITLE = 'いままでの原稿';
 const EMPTY_TITLE = '無題';
-const TEMP_NAME = '.lightwriter-saving.tmp';
 
 const VERSION_RE = /^(\d{13})-(timer|shrink|restore|outside|rescue)-(\d+)$/;
 
@@ -97,25 +97,7 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
 
   // ---------- ファイルの読み書き ----------
 
-  /** 別の名前で最後まで書いてから、本物と入れ替える */
-  function writeAtomic(file, text) {
-    const folder = path.dirname(file);
-    fs.mkdirSync(folder, { recursive: true });
-    const temp = path.join(folder, TEMP_NAME);
-    try {
-      const fd = fs.openSync(temp, 'w');
-      try {
-        fs.writeFileSync(fd, text, 'utf8');
-        fs.fsyncSync(fd); // ディスクに届くまで待つ
-      } finally {
-        fs.closeSync(fd);
-      }
-      fs.renameSync(temp, file);
-    } catch (err) {
-      try { fs.rmSync(temp, { force: true }); } catch { /* 元のエラーを優先して伝える */ }
-      throw err;
-    }
-  }
+  const writeAtomic = (file, text) => writeFileAtomic(file, text, fs);
 
   function readText(file) {
     const bytes = fs.readFileSync(file);
@@ -201,6 +183,8 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
     if (!entry) throw new LibraryError('その作品が見つかりません。');
     return entry;
   }
+
+  const has = (id) => index.works.some((w) => w.id === id);
 
   const fileOf = (entry) => path.join(dir, entry.file);
   const describe = (entry) => ({ id: entry.id, title: titleOf(entry.file), names: entry.names });
@@ -383,7 +367,7 @@ function createLibrary({ dir, dataDir, now = Date.now, keepDays = VERSION_KEEP_D
     return { ...create(EMPTY_TITLE), notice: unreadable };
   }
 
-  return { start, list, create, open, rename, setNames, save, listVersions, readVersion, keepVersion, flush };
+  return { has, start, list, create, open, rename, setNames, save, listVersions, readVersion, keepVersion, flush };
 }
 
 module.exports = {
