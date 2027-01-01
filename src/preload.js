@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld('lightwriter', {
   getDatabaseInfo: () => ipcRenderer.invoke('lw:db:info'),
   copyToClipboard: (text) => ipcRenderer.invoke('lw:clipboard:write', String(text)),
 
+  // メニューの「保存」「探す」が選ばれたとき
+  onMenu: (listener) => ipcRenderer.on('lw:menu', (_event, command) => listener(String(command))),
+
   // 作品と前の版。どれも { ok: true, value } か { ok: false, message } が返る
   startWorks: (draft) => ipcRenderer.invoke('lw:works:start', String(draft)),
   listWorks: () => ipcRenderer.invoke('lw:works:list'),

@@ -60,12 +60,21 @@
   const saveAlert = document.getElementById('save-alert');
   const saveAlertText = document.getElementById('save-alert-text');
   const saveRetry = document.getElementById('save-retry');
+  const findBar = document.getElementById('find-bar');
+  const findInput = document.getElementById('find-input');
+  const findCount = document.getElementById('find-count');
+  const replaceInput = document.getElementById('replace-input');
+  const rulerLayer = document.getElementById('ruler');
+  const ruler = window.LightWriterRuler.createRuler(rulerLayer);
+  const Search = window.LightWriterSearch;
+  const Carets = window.LightWriterCarets;
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
   // 前のアプリの原稿。引っ越しのために読むだけで、書きかえも消しもしない
   const DRAFT_KEY = 'lightwriter:draft';
   // ファイルに保存できなかった文章の避難場所。保存できたら消す
   const RESCUE_KEY = 'lightwriter:rescue';
+  const CARETS_KEY = 'lightwriter:carets'; // 作品ごとのカーソルの場所
   const SAVE_DELAY = 400; // 打つ手が止まってから保存するまで
   const SAVE_MAX_WAIT = 5000; // 打ち続けていても、これだけたったら保存する
   const STATS_KEY = 'lightwriter:stats';
@@ -107,6 +116,11 @@
     localStorage.setItem(STATS_KEY, JSON.stringify(stats));
   }
 
+  function rememberCaret() {
+    const carets = Carets.loadCarets(localStorage.getItem(CARETS_KEY));
+    localStorage.setItem(CARETS_KEY, JSON.stringify(Carets.setCaret(carets, work.id, editor.selectionStart)));
+  }
+
   function scheduleSave() {
     if (!work) return;
     const now = Date.now();
@@ -123,6 +137,7 @@
     const { id } = work;
     const text = editor.value;
     saveStats();
+    rememberCaret();
     return afterSave(id, text, await ask(api.saveWork(id, text)));
   }
 
@@ -167,7 +182,12 @@
     setWork(next);
     editor.value = text;
     editor.readOnly = false;
-    editor.setSelectionRange(text.length, text.length);
+    // 前に書いていた場所に戻る（はじめて開く作品なら、文章の最後）
+    const caret = Carets.loadCarets(localStorage.getItem(CARETS_KEY))[next.id];
+    const position = Math.min(caret === undefined ? text.length : caret, text.length);
+    editor.setSelectionRange(position, position);
+    centerCaret({ instant: true });
+    refreshFind();
 
     // 今日の記録はそのままに、花だけをこの作品の文字数で数え直す
     const chars = countChars();
@@ -230,7 +250,7 @@
 
   saveRetry.addEventListener('click', async () => {
     if (!work) await startWorks();
-    else if (await saveWork()) showToast('保存しました');
+    else await saveByHand();
   });
 
   // ---------- 作品の一覧 ----------
@@ -420,7 +440,10 @@
     }
     versionsDialog.close();
     replaceRange(0, editor.value.length, text);
-    if (editor.value !== text) editor.value = text;
+    if (editor.value !== text) {
+      editor.value = text;
+      centerCaret({ instant: true });
+    }
     if (await saveWork()) showToast('前の版に戻しました');
   });
   versionsDialog.addEventListener('close', () => editor.focus());
@@ -475,6 +498,7 @@
     if (!work || restoring) return;
     clearTimeout(saveTimer);
     saveStats();
+    rememberCaret();
     const text = editor.value;
     let result;
     try {
@@ -578,13 +602,25 @@
   copyButton.addEventListener('click', copyAllToClipboard);
 
   // ---------- ファイルに保存（Cmd+S / Ctrl+S） ----------
+  async function saveByHand() {
+    if (await saveWork()) showToast('保存しました');
+  }
+
   // エディターの外（設定画面など）でも効くように、ウィンドウ全体で受けとる
   window.addEventListener('keydown', (event) => {
     if (event.isComposing || composing || event.target === keyInput) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyS') {
       event.preventDefault();
-      saveWork().then((saved) => { if (saved) showToast('保存しました'); });
+      saveByHand();
     }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyF') {
+      event.preventDefault();
+      openFind();
+    }
+  });
+  api.onMenu((command) => {
+    if (command === 'save') saveByHand();
+    if (command === 'find') openFind();
   });
 
   // ---------- キーの名前 ----------
@@ -606,6 +642,183 @@
     parts.push(key);
     return parts.join('+');
   }
+
+  // ---------- 打っている行を、いつも画面の中央に置く（依頼3） ----------
+  // 本文の上下に画面の半分ほどの余白があるので、本文を「その行の高さ」までスクロールすると中央に来る
+  const GLIDE_MS = 120;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let glide = null; // 動いている途中の { from, to, startedAt }
+  let centeredAt = null; // 中央に合わせたときのスクロール位置。自分でスクロールしたら null
+
+  function lineHeightPx() {
+    return parseFloat(getComputedStyle(editor).lineHeight) || settings.fontSize * 2;
+  }
+
+  /** 窓や文字の大きさに合わせて、上下の余白を決め直す */
+  function updateMargins() {
+    const margin = Math.max(0, Math.floor((wrap.clientHeight - lineHeightPx()) / 2));
+    wrap.style.setProperty('--editor-margin', `${margin}px`);
+  }
+
+  function centerCaret({ instant = false, position = editor.selectionStart } = {}) {
+    ruler.update(editor.value);
+    const lineHeight = lineHeightPx();
+    const to = Math.round(ruler.lineTop(position, lineHeight));
+    const from = editor.scrollTop;
+    centeredAt = to;
+    // となりの行へはすべるように、遠くへは一度に動かす。変換中は候補の窓とずれないように一度に動かす
+    if (instant || reducedMotion.matches || Math.abs(to - from) > lineHeight * 3) {
+      glide = null;
+      editor.scrollTop = to;
+    } else if (to !== from) {
+      const running = glide !== null;
+      glide = { from, to, startedAt: performance.now() };
+      if (!running) requestAnimationFrame(glideStep);
+    } else {
+      glide = null;
+    }
+  }
+
+  function glideStep(now) {
+    if (!glide) return;
+    const progress = Math.min(1, Math.max(0, (now - glide.startedAt) / GLIDE_MS));
+    const eased = 1 - (1 - progress) ** 3;
+    editor.scrollTop = Math.round(glide.from + (glide.to - glide.from) * eased);
+    if (progress < 1) requestAnimationFrame(glideStep);
+    else glide = null;
+  }
+
+  // 打つ・変換する・改行する・消す・元に戻す：本文が変わったら、いつでも中央に戻す
+  editor.addEventListener('input', (event) => {
+    centerCaret({ instant: event.isComposing || composing });
+    refreshFind();
+  });
+  // 自分でスクロールして読み返している間は動かさない
+  editor.addEventListener('wheel', () => { glide = null; }, { passive: true });
+
+  // ---------- 探す・置き換える（Cmd+F / Ctrl+F） ----------
+  const MAX_MARKS = 5000; // 色を付ける数の上限（数えるのは全部）
+  let matches = [];
+  let matchIndex = -1;
+
+  function openFind() {
+    if (!work || document.querySelector('dialog[open]')) return;
+    hidePopup();
+    const selected = editor.value.slice(editor.selectionStart, editor.selectionEnd);
+    if (selected && !selected.includes('\n')) findInput.value = selected;
+    findBar.hidden = false;
+    updateMargins();
+    findInput.focus();
+    findInput.select();
+    searchFromCaret();
+  }
+
+  function closeFind() {
+    if (findBar.hidden) return;
+    findBar.hidden = true;
+    updateMargins();
+    showMarks();
+    editor.focus();
+  }
+
+  /** カーソルから近い場所を選び直す */
+  function searchFromCaret() {
+    matches = Search.findAll(editor.value, findInput.value);
+    goToMatch(Search.nearestMatch(matches, editor.selectionStart));
+  }
+
+  /** 本文が変わったとき：場所を数え直すだけで、画面は動かさない */
+  function refreshFind() {
+    if (findBar.hidden) return;
+    matches = Search.findAll(editor.value, findInput.value);
+    matchIndex = matches.indexOf(editor.selectionStart);
+    showMarks();
+  }
+
+  function goToMatch(index) {
+    matchIndex = index;
+    if (index >= 0) {
+      const start = matches[index];
+      hidePopup();
+      editor.setSelectionRange(start, start + findInput.value.length);
+      centerCaret({ instant: true, position: start });
+    }
+    showMarks();
+  }
+
+  function showMarks() {
+    CSS.highlights.delete('found');
+    CSS.highlights.delete('found-current');
+    const query = findInput.value;
+    if (findBar.hidden || !query) {
+      findCount.textContent = '';
+      return;
+    }
+    const total = matches.length.toLocaleString();
+    if (matches.length === 0) findCount.textContent = '見つかりません';
+    else findCount.textContent = matchIndex >= 0 ? `${(matchIndex + 1).toLocaleString()} / ${total}` : `${total} 件`;
+    ruler.update(editor.value);
+    CSS.highlights.set('found', new Highlight(...ruler.rangesOf(matches.slice(0, MAX_MARKS), query.length)));
+    if (matchIndex >= 0) {
+      const mark = new Highlight(...ruler.rangesOf([matches[matchIndex]], query.length));
+      mark.priority = 1;
+      CSS.highlights.set('found-current', mark);
+    }
+  }
+
+  function moveMatch(step) {
+    if (matchIndex < 0) searchFromCaret();
+    else goToMatch(Search.stepMatch(matches.length, matchIndex, step));
+  }
+
+  /** 今選んでいる 1 つを置き換えて、次へ進む */
+  function replaceOne() {
+    if (matchIndex < 0) {
+      searchFromCaret();
+      return;
+    }
+    const start = matches[matchIndex];
+    replaceRange(start, start + findInput.value.length, replaceInput.value);
+    searchFromCaret();
+  }
+
+  function replaceAll() {
+    matches = Search.findAll(editor.value, findInput.value);
+    const change = Search.replaceMatches(editor.value, matches, findInput.value, replaceInput.value);
+    if (!change) {
+      showMarks();
+      return;
+    }
+    const count = matches.length;
+    replaceRange(change.start, change.end, change.replacement);
+    refreshFind();
+    showToast(`${count.toLocaleString()} か所を置き換えました（${IS_MAC ? 'Cmd' : 'Ctrl'}+Z で戻せます）`);
+  }
+
+  findBar.addEventListener('submit', (event) => {
+    event.preventDefault();
+    moveMatch(1);
+  });
+  findInput.addEventListener('input', (event) => { if (!event.isComposing) searchFromCaret(); });
+  findInput.addEventListener('compositionend', searchFromCaret);
+  document.getElementById('find-prev').addEventListener('click', () => moveMatch(-1));
+  document.getElementById('replace-one').addEventListener('click', replaceOne);
+  document.getElementById('replace-all').addEventListener('click', replaceAll);
+  document.getElementById('find-close').addEventListener('click', closeFind);
+  findBar.addEventListener('keydown', (event) => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFind();
+    } else if (event.key === 'Enter' && event.target === replaceInput) {
+      event.preventDefault();
+      replaceOne();
+      replaceInput.focus();
+    } else if (event.key === 'Enter' && event.shiftKey && event.target === findInput) {
+      event.preventDefault();
+      moveMatch(-1);
+    }
+  });
 
   // ---------- 文の終わりを見つける ----------
   editor.addEventListener('compositionstart', () => {
@@ -806,6 +1019,7 @@
 
     mirror.classList.toggle('show', Boolean(ghost));
     editor.classList.toggle('previewing', Boolean(ghost));
+    current.markers = markers;
     positionPopup(markers);
   }
 
@@ -816,7 +1030,7 @@
 
   // 吹き出しを「文のすぐ下」に置く。下にはみ出すなら「文の上」に置く
   function positionPopup({ top, bottom }) {
-    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || settings.fontSize * 2;
+    const lineHeight = lineHeightPx();
     const scroll = editor.scrollTop;
     const halfLeading = (lineHeight - bottom.offsetHeight) / 2;
 
@@ -843,11 +1057,17 @@
 
   editor.addEventListener('scroll', () => {
     mirror.scrollTop = editor.scrollTop;
-    if (current) updatePreview();
+    rulerLayer.scrollTop = editor.scrollTop;
+    if (!glide && centeredAt !== null && Math.abs(editor.scrollTop - centeredAt) > 2) centeredAt = null;
+    if (current) positionPopup(current.markers);
   });
-  window.addEventListener('resize', () => {
+  // 窓の大きさや、上の帯の高さが変わったとき
+  new ResizeObserver(() => {
+    const keep = centeredAt !== null;
+    updateMargins();
+    if (work && keep) centerCaret({ instant: true });
     if (current) updatePreview();
-  });
+  }).observe(wrap);
 
   // ---------- 候補を文章に反映する ----------
   function applySelected() {
@@ -868,14 +1088,34 @@
     }
   }
 
+  /**
+   * 選んでいる所を text に入れ替える。「元に戻す」で 1 回で戻せる
+   * 改行の多い長い文章は insertText だと何秒も固まるので、同じことが速くできる insertHTML を使う
+   * （入力欄の中なので文字としてだけ入る。記号も HTML として読まれないように直しておく）
+   */
+  function insertUndoable(text) {
+    if (text === '') return document.execCommand('delete') || editor.selectionStart === editor.selectionEnd;
+    if (text.length < 1000 || !text.includes('\n')) return document.execCommand('insertText', false, text);
+    const start = editor.selectionStart;
+    const expected = editor.value.slice(0, start) + text + editor.value.slice(editor.selectionEnd);
+    const html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (document.execCommand('insertHTML', false, html) && editor.value === expected) return true;
+    // 1 文字でも違ったら元に戻して、遅くても確かな方法でやり直す
+    document.execCommand('undo');
+    return document.execCommand('insertText', false, text);
+  }
+
   // 「元に戻す（Ctrl+Z）」が効くように、ブラウザーの入力機能を使って書きかえる
   function replaceRange(start, end, text) {
     editor.focus();
     editor.setSelectionRange(start, end);
     applying = true;
     try {
-      const ok = document.execCommand('insertText', false, text);
-      if (!ok) editor.setRangeText(text, start, end, 'end');
+      const ok = insertUndoable(text);
+      if (!ok) {
+        editor.setRangeText(text, start, end, 'end');
+        centerCaret();
+      }
     } finally {
       applying = false;
     }
@@ -950,7 +1190,10 @@
   function applySettings(next) {
     const bloomChanged = next.bloomEvery !== settings.bloomEvery;
     settings = next;
+    const keep = centeredAt !== null;
     document.documentElement.style.setProperty('--editor-font-size', `${settings.fontSize}px`);
+    updateMargins();
+    if (work && keep) centerCaret({ instant: true });
     // 画面の色（提案E）：<html data-theme="paper"> のとき、styles.css の「明るい紙」の色になる
     document.documentElement.dataset.theme = settings.theme === 'paper' ? 'paper' : 'night';
     // 区切りを変えたときは、お祝いせずに花を数え直す

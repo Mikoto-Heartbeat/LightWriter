@@ -25,8 +25,22 @@
     <button id="save-retry" type="button" class="button">もう一度試す</button>
   </div>
 
+  <!-- 探す・置き換える（依頼3） -->
+  <form id="find-bar" class="find-bar" hidden>
+    <input id="find-input" type="text" placeholder="探す言葉" aria-label="探す言葉">
+    <span id="find-count" class="find-count" role="status"></span>
+    <button id="find-prev" type="button" class="button" title="前へ（Shift+Enter）">前へ</button>
+    <button id="find-next" type="submit" class="button" title="次へ（Enter）">次へ</button>
+    <input id="replace-input" type="text" placeholder="置き換える言葉" aria-label="置き換える言葉">
+    <button id="replace-one" type="button" class="button">置き換える</button>
+    <button id="replace-all" type="button" class="button">すべて</button>
+    <button id="find-close" type="button" class="button" title="閉じる（Esc）" aria-label="閉じる">✕</button>
+  </form>
+
   <main class="workspace">
     <div id="editor-wrap" class="editor-wrap">
+      <!-- ものさし：カーソルの行の高さを測り、探した言葉に色を付ける、文字の見えない層 -->
+      <div id="ruler" class="editor-text ruler" aria-hidden="true"></div>
       <!-- 鏡（ミラー）：本文と同じ文字の並びを写した見えない層。
            カーソルの位置を測ったり、候補のお試し表示に使う -->
       <div id="mirror" class="editor-text mirror" aria-hidden="true"></div>
@@ -187,6 +201,9 @@
 
   <script src="bloom.js"></script>
   <script src="stats.js"></script>
+  <script src="ruler.js"></script>
+  <script src="search.js"></script>
+  <script src="carets.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

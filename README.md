@@ -26,6 +26,7 @@
 | Esc | 候補を閉じる（お試し表示も消えて元の文章のまま） |
 | Ctrl+R（Mac は Cmd+R） | 候補を別の表現に入れ替える。設定で別のキーに変えられる |
 | Ctrl+S（Mac は Cmd+S） | 今書いている作品をすぐファイルに保存する（「保存しました」と表示）。クリップボードの中身は変わらない |
+| Ctrl+F（Mac は Cmd+F） | 言葉を探す。Enter で次へ、Shift+Enter で前へ、Esc で閉じる。置き換えは Ctrl+Z（Cmd+Z）で戻せる |
 | Ctrl+Enter（Mac は Cmd+Enter） | 今の文の候補を呼び出す（手動モード用） |
 | Tab（候補が出ていないとき） | 全角スペースで字下げ |
 
@@ -35,6 +36,9 @@
 一度使った表現は、その文章の中にあるあいだは候補に出ません。文章から消すと、また候補に出るようになります。
 
 反映したあとでも Ctrl+Z（Mac は Cmd+Z）で元に戻せます。
+
+打っている行は、いつも画面の上下の中央に来ます。スクロールして読み返している間は動かず、また打ち始めると中央に戻ります。
+作品ごとのカーソルの場所と、窓の大きさ・位置も覚えています。
 
 ## 作品の保存
 
@@ -126,6 +130,8 @@ npm run update:mac
 data/expressions.json   表現データベース（31 テーマ × 7 カテゴリー、541 件）
 src/main/main.js        アプリ本体。ウィンドウを開き、候補を探す
 src/main/settings.js    設定の保存と読みこみ
+src/main/menu.js        日本語のメニュー
+src/main/window-state.js 窓の大きさと位置を覚える
 src/main/library.js     作品のファイル保存、前の版、引っ越し
 src/preload.js          画面と本体の「橋渡し役」
 src/core/sentence.js    最後の一文を取り出す
@@ -135,6 +141,9 @@ src/core/names.js       登場人物の名前を整える
 src/core/suggester.js   データベースから候補を選ぶ（入れ替えにも対応）
 src/core/usage.js       文章の中ですでに使っている表現を見つける
 src/renderer/           画面（HTML・見た目・キー操作）
+src/renderer/ruler.js   カーソルのある行の高さを測る（中央に置くため）
+src/renderer/search.js  探す・置き換えるの計算
+src/renderer/carets.js  作品ごとのカーソルの場所
 src/renderer/bloom.js   文字数で咲く花の計算（何輪・どこに咲くか）
 src/renderer/stats.js   書いた文字数の記録（今日・合計・7 日間）
 test/                   自動テスト（npm test で実行）
