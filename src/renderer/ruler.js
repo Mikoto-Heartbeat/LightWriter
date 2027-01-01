@@ -26,6 +26,7 @@
   function createRuler(element) {
     let lines = [];
     let boxes = [];
+    let starts = []; // 行ごとの、先頭の位置
 
     function makeBox(line) {
       const box = document.createElement('div');
@@ -45,6 +46,12 @@
         boxes = [...boxes.slice(0, from), ...fresh, ...following];
       }
       lines = next;
+      let at = 0;
+      starts = lines.map((line) => {
+        const start = at;
+        at += line.length + 1;
+        return start;
+      });
     }
 
     function fragmentOf(nodes) {
@@ -55,13 +62,14 @@
 
     /** 文章の先頭から数えた位置を、「何番めの箱の、何文字め」に直す */
     function locate(offset) {
-      let rest = offset;
-      let index = 0;
-      while (index < lines.length - 1 && rest > lines[index].length) {
-        rest -= lines[index].length + 1;
-        index++;
+      let low = 0;
+      let high = lines.length - 1;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (starts[middle] <= offset) low = middle;
+        else high = middle - 1;
       }
-      return { index, column: Math.min(rest, lines[index].length) };
+      return { index: low, column: Math.min(offset - starts[low], lines[low].length) };
     }
 
     /** その位置がある折り返し行の上の端（最初の行を 0 とする） */
@@ -117,21 +125,9 @@
 
     /** 改行をまたいでもよい範囲 { a, b }（印の線を引くために使う） */
     function rangesBetween(places) {
-      const starts = [];
-      let at = 0;
-      for (const line of lines) {
-        starts.push(at);
-        at += line.length + 1;
-      }
       const pointAt = (offset) => {
-        let low = 0;
-        let high = starts.length - 1;
-        while (low < high) {
-          const middle = Math.ceil((low + high) / 2);
-          if (starts[middle] <= offset) low = middle;
-          else high = middle - 1;
-        }
-        return [boxes[low].firstChild, Math.min(offset - starts[low], lines[low].length)];
+        const { index, column } = locate(offset);
+        return [boxes[index].firstChild, column];
       };
       return places.map(({ a, b }) => {
         const range = document.createRange();

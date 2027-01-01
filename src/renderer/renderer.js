@@ -257,6 +257,9 @@
   // ---------- 物語の見直し ----------
   const markButton = document.getElementById('mark-button');
   const wordButton = document.getElementById('word-button');
+  const scenes = window.LightWriterScenes.createScenes(rulerLayer, ruler);
+  let sceneMarks = { breaks: [], bands: [] };
+  let scenesFrame = 0;
   const review = window.LightWriterReview.createReview({
     api,
     root: document.getElementById('review'),
@@ -267,6 +270,10 @@
     showToast,
     drawMarks: (places) => highlight('foreshadow', places),
     drawPlaces: (places) => highlight('review-place', places),
+    drawScenes(next) {
+      sceneMarks = next;
+      placeScenes();
+    },
     // カーソルは動かさずに、その場所を見せる
     look(position) {
       centerCaret({ instant: true, position });
@@ -284,6 +291,16 @@
       if (focus) editor.focus({ preventScroll: true });
     },
   });
+
+  /** 場面の線と色の帯を、今の文字の並びに合わせて置き直す（1 回の描画につき 1 度だけ） */
+  function placeScenes() {
+    if (scenesFrame) return;
+    scenesFrame = requestAnimationFrame(() => {
+      scenesFrame = 0;
+      ruler.update(editor.value);
+      scenes.draw(sceneMarks, editor.value.length, lineHeightPx());
+    });
+  }
 
   function highlight(name, places) {
     ruler.update(editor.value);
@@ -1206,6 +1223,7 @@
   new ResizeObserver(() => {
     const keep = centeredAt !== null;
     updateMargins();
+    placeScenes();
     if (work && keep) centerCaret({ instant: true });
     if (current) updatePreview();
   }).observe(wrap);
@@ -1334,6 +1352,7 @@
     const keep = centeredAt !== null;
     document.documentElement.style.setProperty('--editor-font-size', `${settings.fontSize}px`);
     updateMargins();
+    placeScenes();
     if (work && keep) centerCaret({ instant: true });
     // 画面の色（提案E）：<html data-theme="paper"> のとき、styles.css の「明るい紙」の色になる
     document.documentElement.dataset.theme = settings.theme === 'paper' ? 'paper' : 'night';

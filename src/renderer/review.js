@@ -11,6 +11,7 @@
 window.LightWriterReview = (() => {
   const Core = window.LightWriterReviewCore;
   const State = window.LightWriterReviewState;
+  const { feelingOf } = window.LightWriterFeelings;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const SAVE_DELAY = 800;
   const REDRAW_DELAY = 400; // 本文を打つ手が止まってから、カードや一覧を書き直すまで
@@ -82,8 +83,9 @@ window.LightWriterReview = (() => {
    * @param {(how: { looked: boolean, focus: boolean }) => void} options.onClose 右が閉じた
    * @param {(places: { a: number, b: number }[]) => void} options.drawMarks 本文の印に線を引く
    * @param {(places: { a: number, b: number }[]) => void} options.drawPlaces 今のカードの場所に色を付ける
+   * @param {(scenes: { breaks: object[], bands: object[] }) => void} options.drawScenes 場面の区切りと感情の色の帯を、本文に出す
    */
-  function createReview({ api, root, stage, getText, getWork, setNames, look, goTo, onOpen, onClose, drawMarks, drawPlaces, showToast }) {
+  function createReview({ api, root, stage, getText, getWork, setNames, look, goTo, onOpen, onClose, drawMarks, drawPlaces, drawScenes, showToast }) {
     let workId = null; // 記録を読みこめた作品。読みこむまでは null
     let review = State.emptyReview();
     let text = ''; // review の印の位置が合っている文章
@@ -92,7 +94,7 @@ window.LightWriterReview = (() => {
     let saveFailed = false;
 
     let view = null; // 'card' | 'list' | 'pick'。null なら閉じている
-    let section = null; // 一覧の中で開いている所 'threads' | 'facts' | 'wave'
+    let section = null; // 一覧の中で開いている所 'threads' | 'facts' | 'feels' | 'wave'
     let redrawTimer = null; // 本文が変わって、書き直しを待っている間だけ数が入る
     let looked = false; // カードから本文の場所を見に行ったか
     let left = 0; // この回で、あと何枚出すか
@@ -126,6 +128,7 @@ window.LightWriterReview = (() => {
       undo = [];
       leave({ focus: false });
       drawMarks([]);
+      drawScenes({ breaks: [], bands: [] });
       const result = await call(api.loadReview(id));
       if (!getWork() || getWork().id !== id || workId === id) return; // 待っている間に、別の作品に移った
       if (!result.ok) {
@@ -139,6 +142,7 @@ window.LightWriterReview = (() => {
       text = getText();
       review = State.attachReview(State.cleanReview(result.value.review), text);
       drawMarks(State.live(review.marks));
+      paintScenes();
     }
 
     const packed = () => JSON.stringify(State.packReview(review, text));
@@ -185,9 +189,39 @@ window.LightWriterReview = (() => {
         clearTimeout(redrawTimer);
         redrawTimer = setTimeout(render, REDRAW_DELAY);
       }
+      paintScenes();
       if (!hasPlaces) return;
       drawMarks(State.live(review.marks));
       scheduleSave(SAVE_DELAY);
+    }
+
+    let guesses = new Map(); // 場面の文章ごとの目安。変わっていない場面を数え直さないため
+    /** 場面ごとの、読者の感情。書き手が決めた所はそれを、ほかは言葉からの目安を使う */
+    function feelingsOf(list) {
+      const known = names();
+      const next = new Map();
+      const out = list.map((unit) => {
+        const key = `${known.join('、')}\n${text.slice(unit.a, unit.b)}`;
+        const guess = guesses.get(key) || feelingOf(text.slice(unit.a, unit.b), known);
+        next.set(key, guess);
+        const own = State.feelOf(review, unit);
+        return { own, words: guess.words, score: own === null ? guess.score : own };
+      });
+      guesses = next;
+      return out;
+    }
+
+    /** 本文に、場面の区切りと、感情の色の帯を出す */
+    function paintScenes() {
+      const cuts = State.live(review.cuts);
+      const breaks = Core.breaksOf(text, Core.splitScenes(text, cuts));
+      const { list } = Core.unitsOf(text, cuts);
+      if (review.hideBand || list.length === 0) {
+        drawScenes({ breaks, bands: [] });
+        return;
+      }
+      const tops = [{ at: 0, blank: false }, ...Core.breaksOf(text, list)];
+      drawScenes({ breaks, bands: feelingsOf(list).map(({ score }, i) => ({ ...tops[i], score })) });
     }
 
     function change(next) {
@@ -198,6 +232,7 @@ window.LightWriterReview = (() => {
     }
     function changed() {
       drawMarks(State.live(review.marks));
+      paintScenes();
       scheduleSave(0);
       if (view) render();
     }
@@ -294,7 +329,7 @@ window.LightWriterReview = (() => {
       if (!view) return;
       clearTimeout(redrawTimer);
       // 右の欄に書きこんでいる途中なら、消してしまわないように、あとにする
-      if (redrawTimer !== null && !focus && root.contains(document.activeElement) && document.activeElement.matches('input')) {
+      if (redrawTimer !== null && !focus && root.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox])')) {
         redrawTimer = setTimeout(render, REDRAW_DELAY);
         return;
       }
@@ -437,6 +472,7 @@ window.LightWriterReview = (() => {
       const time = State.timesOf(sentences);
       const fixes = [...State.settingsOf(names(), sentences), time].filter((g) => State.replyTo(review, g.key, g.sign) === 'mark').length;
       const list = units();
+      const felt = State.live(review.feels).length;
       const changed = list.list.filter((u) => State.levelOf(review, u) !== 1).length;
       // 押すと、その場で開いたり閉じたりする
       const row = (name, note, key, draw) => [h('button', {
@@ -459,7 +495,8 @@ window.LightWriterReview = (() => {
         count ? h('p', {}, button(`もっと見る（あと ${count.toLocaleString()} 枚）`, start)) : null,
         row('伏線の糸', fores.length ? `結んだもの ${fores.length - open}、まだのもの ${open}` : 'まだ印はありません', 'threads', drawThreads),
         row('設定と時間', fixes ? `あとで直すもの ${fixes}` : 'あとで直す印はありません', 'facts', drawFacts),
-        row('テーマの濃さの流れ', changed ? `${changed} か所を変えました` : 'すべて「ふつう」です', 'wave', drawWave),
+        row('読者の感情の起伏', felt ? `自分で決めた所 ${felt}、ほかはアプリの目安` : '言葉からつけた目安です', 'feels', drawFeels),
+        row('テーマの濃さの流れ', changed ? `${changed} か所を変えました` : 'すべて「ふつう」です', 'wave', drawTheme),
         chips.length ? [h('h3', { textContent: '気になる言葉があれば、押して足せます' }),
           h('p', { className: 'muted small', textContent: '短すぎて自動では選べない、よく出る言葉です。足すと、カードが 1 枚増えます。' }),
           h('div', { className: 'review-chips' }, chips.map((w) => button(w, () => addWord(w))))] : null,
@@ -612,16 +649,18 @@ window.LightWriterReview = (() => {
         times.places.length ? group('時間の言葉', times, '合っている') : null];
     }
 
-    // ---------- テーマの濃さ ----------
-    function drawWave() {
-      const { name, list } = units();
-      const side = 52;
+    // ---------- 波（テーマの濃さ、読者の感情） ----------
+    /**
+     * 場面を横に並べた波。上・中・下のどこかを押して決める
+     * @param {{ list: object[], name: string }} of 場面の並び
+     * @param {{ height: number, chosen: number, dot: string, title?: string }[]} values 場面ごとの高さ（0〜2）と、今選んでいる段
+     * @param {string[]} labels 上から順の呼び名
+     */
+    function drawWave({ name, list }, values, labels, kind, choose) {
+      const side = 60;
       const width = widthFor(list.length, 40, side);
       const step = (width - side) / Math.max(1, list.length);
-      const themed = Core.findThemeWords(review.theme, Core.sentencesOf(text));
-      const points = list.map((unit, i) => ({
-        unit, x: side + step * (i + 0.5), y: 200 - State.levelOf(review, unit) * 80, themed: themed.some((t) => t.a >= unit.a && t.a <= unit.b),
-      }));
+      const points = values.map((value, i) => ({ ...value, x: side + step * (i + 0.5), y: 200 - value.height * 80 }));
       let curve = '';
       points.forEach((p, i) => {
         const before = points[i - 1];
@@ -631,26 +670,51 @@ window.LightWriterReview = (() => {
       const svg = s('svg', { 'aria-hidden': 'true' });
       if (points.length) {
         curve += `L${width} ${points[points.length - 1].y}`;
-        svg.append(s('path', { class: 'water', d: `${curve}L${width} 240L${side} 240Z` }), s('path', { class: 'thread', d: curve }),
-          ...points.map((p) => s('circle', { cx: p.x, cy: p.y, r: 5, class: p.themed ? 'knot themed' : 'knot' })));
+        svg.append(s('linearGradient', { id: 'feelWater', gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: 40, y2: 200 },
+          ...['warm', 'calm', 'cold'].map((feel, i) => s('stop', { offset: i / 2, class: `feel-${feel}` }))));
+        svg.append(s('path', { class: `water ${kind}`, d: `${curve}L${width} 240L${side} 240Z` }), s('path', { class: `thread ${kind}`, d: curve }),
+          ...points.map((p) => s('circle', { cx: p.x, cy: p.y, r: 5, class: `knot ${p.dot}` })));
       }
-      const LEVELS = [[2, '濃い'], [1, 'ふつう'], [0, 'うすい']];
-      const wave = h('div', { className: 'review-wave', style: { width: `${width}px` } }, svg,
-        LEVELS.map(([level, label]) => h('small', { textContent: label, style: { top: `${189 - level * 80}px` } })),
-        points.map((p, i) => h('div', { className: p.themed ? 'themed' : '', style: { left: `${side + step * i}px`, width: `${step}px` } },
-          LEVELS.map(([level, label]) => h('button', {
-            aria: { label: `${name} ${p.unit.n} を「${label}」にする`, pressed: State.levelOf(review, p.unit) === level },
-            onclick: () => change(State.setLevel(review, text, p.unit, level)),
+      return h('div', { className: 'review-wide' }, h('div', { className: 'review-wave', style: { width: `${width}px` } }, svg,
+        labels.map((label, i) => h('small', { textContent: label, style: { top: `${29 + i * 80}px` } })),
+        points.map((p, i) => h('div', { className: p.dot, title: p.title || '', style: { left: `${side + step * i}px`, width: `${step}px` } },
+          labels.map((label, k) => h('button', {
+            aria: { label: `${name} ${list[i].n} を「${label}」にする`, pressed: p.chosen === 2 - k },
+            onclick: () => choose(list[i], 2 - k),
           })),
-          h('small', { textContent: String(p.unit.n) }), h('div', {}, vertical(p.unit.title, 9)))));
+          h('small', { textContent: String(list[i].n) }), h('div', {}, vertical(list[i].title, 9))))));
+    }
+
+    function drawTheme() {
+      const all = units();
+      const themed = Core.findThemeWords(review.theme, Core.sentencesOf(text));
+      const values = all.list.map((unit) => {
+        const level = State.levelOf(review, unit);
+        return { height: level, chosen: level, dot: themed.some((t) => t.a >= unit.a && t.a <= unit.b) ? 'filled' : '' };
+      });
       const theme = h('input', {
         type: 'text', value: review.theme, maxLength: 200, placeholder: '一文で書いてみてください', className: 'review-input review-theme',
         onchange: () => change({ ...review, theme: theme.value.trim() }),
       });
       return [h('p', { className: 'muted', textContent: 'はじめは、すべて「ふつう」です。濃い所と、うすい所だけを押してください。' }),
         h('label', { className: 'review-field' }, h('small', { textContent: 'この物語のテーマ' }), theme),
-        h('div', { className: 'review-wide' }, wave),
-        themed.length ? h('p', { className: 'muted small', textContent: `金色の点は、テーマと同じ言葉が出る${name}です。` }) : null];
+        drawWave(all, values, ['濃い', 'ふつう', 'うすい'], '', (unit, level) => change(State.setLevel(review, text, unit, level))),
+        themed.length ? h('p', { className: 'muted small', textContent: `金色の点は、テーマと同じ言葉が出る${all.name}です。` }) : null];
+    }
+
+    function drawFeels() {
+      const all = units();
+      const values = feelingsOf(all.list).map(({ own, words, score }) => ({
+        height: score + 1,
+        chosen: own === null ? -1 : own + 1,
+        dot: own === null ? '' : 'filled',
+        title: own !== null ? '自分で決めた所' : words.length ? `手がかりの言葉：${words.slice(0, 8).join('、')}` : '手がかりの言葉なし',
+      }));
+      const band = h('input', { type: 'checkbox', checked: !review.hideBand, onchange: () => change({ ...review, hideBand: !band.checked }) });
+      return [h('p', { className: 'muted', textContent: '本文の言葉からつけた目安で、正解ではありません。違う所だけを押して直せます。もう一度押すと、目安に戻ります。' }),
+        drawWave(all, values, ['暖かい', 'ふつう', '冷たい'], 'feel', (unit, k) => change(State.setFeel(review, text, unit, k - 1))),
+        h('p', { className: 'muted small', textContent: '「暖かい」は喜びや安らぎ、「冷たい」は不安、怖さ、悲しみなど。金色の点は、自分で決めた所です。' }),
+        h('label', { className: 'review-check' }, band, '本文の横に色の帯を出す')];
     }
 
     // ---------- 終わりの花 ----------

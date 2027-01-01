@@ -209,3 +209,50 @@ test('10 万字でも、カードを作るのに時間がかからない', () =>
   State.moveReview(review, long, `${long.slice(0, 40000)}あ${long.slice(40000)}`);
   assert.ok(performance.now() - started < 1500, `${performance.now() - started} ms`);
 });
+
+test('場面の線：前の場面のすぐ次の行に引く。空行なら、その空行の中', () => {
+  const text = '朝だ。\n\n昼だ。\n＊＊＊＊\n夜だ。\n\n第二章　雨\n\n朝だ。';
+  const scenes = Core.splitScenes(text, [{ a: text.indexOf('昼'), on: true }]);
+  const lineAt = (at) => text.slice(at).split('\n')[0];
+  assert.deepEqual(Core.breaksOf(text, scenes).map((b) => [b.n, lineAt(b.at), b.blank]), [[2, '', true], [3, '＊＊＊＊', false], [4, '', true]]);
+  assert.deepEqual(Core.breaksOf('一つだけ。', Core.splitScenes('一つだけ。')), []);
+  assert.deepEqual(Core.breaksOf('', Core.splitScenes('')), []);
+});
+
+test('感情の色の帯：場面の中は同じ色で、境目の前後だけ変わる', () => {
+  const { bandStops } = require('../src/renderer/scenes');
+  assert.deepEqual(bandStops([0, 1000, 2000], [0, 1]), [{ at: 0, score: 0 }, { at: 910, score: 0 }, { at: 1090, score: 1 }, { at: 2000, score: 1 }]);
+  // 短い場面でも、真ん中ではその場面の色になり、高さの順番は乱れない
+  const short = bandStops([0, 40, 80, 120], [-1, 1, -1]);
+  assert.deepEqual(short.filter((s) => s.score === 1), [{ at: 60, score: 1 }, { at: 60, score: 1 }]);
+  assert.ok(short.every((s, i) => i === 0 || s.at >= short[i - 1].at));
+});
+
+test('読者の感情の目安：言葉から決め、手がかりがなければ真ん中にする', () => {
+  const { feelingOf } = require('../src/renderer/feelings');
+  const sign = (text, names) => Math.sign(feelingOf(text, names).score);
+  assert.equal(sign('温かい手だった。ほっとして笑った。'), 1);
+  assert.equal(sign('悲鳴が聞こえた。怖くて逃げた。'), -1);
+  assert.equal(sign('彼は不幸せだった。'), -1);
+  assert.equal(sign('ひとりで泣いた。寂しかった。'), -1);
+  assert.deepEqual(feelingOf('窓の外に山が見える。'), { score: 0, words: [] });
+  assert.equal(sign('怖くない。泣かなかった。'), 0); // 打ち消しは数えない
+  assert.equal(sign('笑子が座っている。', ['笑子']), 0); // 名前は数えない
+  assert.equal(sign('恐らく明日だ。'), 0);
+  assert.ok(feelingOf('笑った。笑った。笑った。').score > feelingOf('笑った。').score); // 手がかりが多いほど、はっきりする
+});
+
+test('読者の感情：決めた所だけを覚え、もう一度選ぶと目安に戻る', () => {
+  const text = '朝だ。\n＊＊＊＊\n夜だ。';
+  const [, night] = Core.splitScenes(text);
+  const chosen = State.setFeel(State.emptyReview(), text, night, -1);
+  assert.equal(State.feelOf(chosen, night), -1);
+  assert.equal(State.feelOf(chosen, Core.splitScenes(text)[0]), null);
+  const again = State.cleanReview(JSON.parse(JSON.stringify(State.packReview({ ...chosen, hideBand: true }, text))));
+  assert.equal(State.feelOf(State.attachReview(again, text), night), -1);
+  assert.equal(again.hideBand, true);
+  const after = `前に足した。\n${text}`;
+  assert.equal(State.feelOf(State.moveReview(chosen, text, after), Core.splitScenes(after)[1]), -1);
+  assert.equal(State.feelOf(State.setFeel(chosen, text, night, -1), night), null);
+  assert.deepEqual(State.cleanReview({ feels: [{ a: 0, b: 2, q: '朝だ', feel: 9 }] }).feels, []);
+});

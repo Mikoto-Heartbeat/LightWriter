@@ -9,6 +9,7 @@
  *   sign があるものは、その文が変わったらもう一度たずねる
  * - words：自分で足した探す言葉 / never：もう出さない言葉
  * - cuts：空行で場面が変わるかどうか / levels：テーマの濃さ（0 うすい・2 濃い。1 ふつうは残さない）
+ * - feels：読者の感情で、書き手が決めた所（-1 冷たい・0 ふつう・1 暖かい。目安のままの所は残さない）/ hideBand：色の帯を出さない
  *
  * どの関数も、渡された記録を書きかえずに、新しい記録を返す（「ひとつ戻す」で前の記録に戻れるように）。
  */
@@ -25,7 +26,7 @@
   const REPLIES = ['mark', 'meant', 'no'];
 
   const emptyReview = () => ({
-    version: 1, nextId: 1, theme: '', marks: [], replies: {}, words: [], never: [], cuts: [], levels: [],
+    version: 1, nextId: 1, theme: '', marks: [], replies: {}, words: [], never: [], cuts: [], levels: [], feels: [], hideBand: false,
   });
 
   // ---------- 読みこんだ記録を確かめる ----------
@@ -74,11 +75,13 @@
     review.never = wordsOf(src.never);
     review.cuts = listOf(src.cuts).filter((v) => isPlace(v) && typeof v.on === 'boolean').map((v) => ({ ...placeOf(v), on: v.on }));
     review.levels = listOf(src.levels).filter((v) => isPlace(v) && (v.level === 0 || v.level === 2)).map((v) => ({ ...placeOf(v), level: v.level }));
+    review.feels = listOf(src.feels).filter((v) => isPlace(v) && [-1, 0, 1].includes(v.feel)).map((v) => ({ ...placeOf(v), feel: v.feel }));
+    review.hideBand = src.hideBand === true;
     return review;
   }
 
   // ---------- 本文に合わせて印を動かす ----------
-  const PLACES = ['marks', 'cuts', 'levels'];
+  const PLACES = ['marks', 'cuts', 'levels', 'feels'];
   const mapPlaces = (review, change) => ({ ...review, ...Object.fromEntries(PLACES.map((key) => [key, change(review[key])])) });
 
   const attachReview = (review, text) => mapPlaces(review, (list) => Core.attachMarks(list, text));
@@ -256,10 +259,21 @@
     return { ...review, levels: level === 1 ? others : [...others, { ...lineAt(text, unit.a), level }] };
   }
 
+  /** 書き手が決めた感情。決めていなければ null（言葉からの目安を使う） */
+  function feelOf(review, unit) {
+    const found = review.feels.find((v) => inUnit(unit, v));
+    return found ? found.feel : null;
+  }
+  /** 同じ所をもう一度選ぶと、目安に戻る */
+  function setFeel(review, text, unit, feel) {
+    const others = review.feels.filter((v) => !inUnit(unit, v));
+    return { ...review, feels: feelOf(review, unit) === feel ? others : [...others, { ...lineAt(text, unit.a), feel }] };
+  }
+
   return {
     ROUND, MAX_WORD, emptyReview, cleanReview, attachReview, moveReview, packReview, live,
     foresOf, openFores, payoffOf, foreAt, addFore, removeFore, changeFore, tie, untie,
-    settingsOf, timesOf, replyTo, cardsOf, answer, answerGaps, addWord, removeWord, levelOf, setLevel,
+    settingsOf, timesOf, replyTo, cardsOf, answer, answerGaps, addWord, removeWord, levelOf, setLevel, feelOf, setFeel,
     clearReply: (review, key) => ({ ...review, replies: without(review.replies, key) }),
   };
 });

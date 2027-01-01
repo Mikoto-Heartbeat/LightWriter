@@ -91,6 +91,18 @@
     return scenes;
   }
 
+  /**
+   * 場面が変わる所に線を引く行。前の場面のすぐ次の行なので、空行か、「＊＊＊＊」や見出しの行になる
+   * @returns {{ n: number, at: number, blank: boolean }[]} 2 つめの場面から順に
+   */
+  function breaksOf(text, scenes) {
+    return scenes.slice(1).map((scene, i) => {
+      const at = scenes[i].b + 1;
+      const end = text.indexOf('\n', at);
+      return { n: scene.n, at, blank: text.slice(at, end < 0 ? text.length : end).trim() === '' };
+    });
+  }
+
   function titleOf(line) {
     return line.replace(/^[\s「『（]+/, '').split(/[。」]/)[0].slice(0, 40);
   }
@@ -384,7 +396,7 @@
   }
 
   return {
-    splitScenes, sentencesOf, sentenceAt, unitsOf, findForeshadows, keyWords, findPayoff, shortWords,
+    splitScenes, breaksOf, sentencesOf, sentenceAt, unitsOf, findForeshadows, keyWords, findPayoff, shortWords,
     findSettings, findTimes, findThemeWords, withContext, attachMarks, moveMarks, signOf,
   };
 });
