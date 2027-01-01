@@ -83,6 +83,18 @@
       return top + Math.max(0, Math.floor(middle / lineHeight)) * lineHeight;
     }
 
+    /** lineTop の逆：その高さに見えている文字の位置 */
+    function offsetAt(top, lineHeight) {
+      let low = 0;
+      let high = lines.reduce((sum, line) => sum + line.length + 1, -1);
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (lineTop(middle, lineHeight) <= top) low = middle;
+        else high = middle - 1;
+      }
+      return low;
+    }
+
     /** 改行をまたがない、短い言葉の範囲（色を付けるために使う） */
     function rangesOf(starts, length) {
       const ranges = [];
@@ -129,7 +141,7 @@
       });
     }
 
-    return { update, lineTop, rangesOf, rangesBetween };
+    return { update, lineTop, offsetAt, rangesOf, rangesBetween };
   }
 
   return { changedLines, createRuler };

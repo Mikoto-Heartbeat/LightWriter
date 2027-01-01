@@ -64,7 +64,6 @@ html, body {
     radial-gradient(ellipse 60% 50% at 100% 0%, rgba(176, 138, 62, 0.08), transparent 70%),
     linear-gradient(175deg, #fbf8f1 0%, var(--bg) 60%, var(--bg-deep) 100%);
 }
-:root[data-theme="paper"] .toolbar { background: rgba(255, 252, 245, 0.7); }
 :root[data-theme="paper"] .editor::placeholder { color: rgba(125, 116, 134, 0.7); }
 :root[data-theme="paper"] .editor::selection { background: rgba(163, 32, 63, 0.18); color: var(--text); }
 :root[data-theme="paper"] .popup { box-shadow: 0 8px 24px rgba(60, 40, 30, 0.16); }
@@ -78,16 +77,46 @@ body {
   flex-direction: column;
 }
 
-.toolbar {
+/* ---- 本文の左右：左はふだんのボタン、右は見直し ---- */
+.stage { flex: 1; display: flex; min-height: 0; }
+.side {
+  flex: none;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  background: rgba(7, 11, 31, 0.55);
+  flex-direction: column;
+  width: 148px;
+  padding: 8px 10px;
   font-family: system-ui, sans-serif;
   font-size: 13px;
 }
+.side.closed { width: 36px; padding: 8px 4px; }
+.side.closed .side-body, .side.closed .review { display: none; }
+.side-toggle {
+  align-self: flex-start;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: 20px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.side.right .side-toggle { align-self: flex-end; }
+.side-toggle:hover { border-color: var(--line); color: var(--text); }
+.side-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.side-body .button, .side-body .link-button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-body .logo { margin-bottom: 4px; font-size: 14px; letter-spacing: 0.08em; }
+.side-more summary { padding: 4px 0; color: var(--muted); cursor: pointer; }
+.side-more summary:hover { color: var(--text); }
+.side-more .button { display: block; width: 100%; margin-top: 8px; }
+.side-more #mode-label { display: block; margin-top: 10px; line-height: 1.5; }
+
+/* 見直しの間は右を広げ、ボタンを 1 列に並べて場所を空ける */
+.reviewing .side.right { width: clamp(300px, 34vw, 440px); border-left: 1px solid var(--line); background: var(--bg-soft); }
+.reviewing .side.right .side-body { flex-flow: row wrap; gap: 6px; padding: 0 36px 8px 0; margin-top: -28px; }
+.workspace.picking .editor { cursor: pointer; }
 
 .logo {
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", serif;
@@ -111,13 +140,6 @@ body {
 .spacer { flex: 1; }
 .muted { color: var(--muted); }
 
-.chip {
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-}
-
 .button {
   font: inherit;
   color: var(--text);
@@ -132,7 +154,9 @@ body {
 .button.primary:hover { background: #b8385a; border-color: var(--gold); }
 
 .workspace {
+  position: relative;
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -338,7 +362,7 @@ body {
 
 /* ---- 文字数で咲く花束（提案F） ---- */
 .bouquet {
-  position: fixed;
+  position: absolute;
   right: 14px;
   bottom: 10px;
   z-index: 5;
@@ -449,17 +473,12 @@ body {
 .stats .actions { display: flex; justify-content: flex-end; }
 
 /* ---- 作品と前の版（依頼1） ---- */
-.toolbar .button, .toolbar .chip, .toolbar .link-button, .logo { white-space: nowrap; }
-.toolbar .work-button {
-  min-width: 48px;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.logo { white-space: nowrap; }
 @media (max-width: 860px) {
-  /* ボタンが入りきらないときは、2 段にする */
-  .toolbar { flex-wrap: wrap; gap: 6px 8px; padding: 6px 10px; }
-  .toolbar .chip { display: none; }
+  .side { width: 128px; }
+  .editor-text { padding-inline: 20px; }
+  /* 狭い窓で見直す間は、本文の幅を残すために左を休ませる。終わると元に戻る */
+  .reviewing .side.left { display: none; }
 }
 .save-alert {
   display: flex;
@@ -598,43 +617,33 @@ body {
 ::highlight(foreshadow) { text-decoration: underline 2px #e88ba4; text-underline-offset: 5px; }
 :root[data-theme="paper"] ::highlight(foreshadow) { text-decoration-color: #a3203f; }
 
-/* 本文の上にかぶせるので、閉じると本文の見ていた場所がそのまま残っている */
-.review {
-  position: fixed;
-  inset: 0;
-  z-index: 15;
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(170deg, var(--bg-deep), var(--bg) 60%);
-  font: 14px/1.6 var(--ui);
-  outline: 0;
-}
+::highlight(review-place) { background-color: rgba(233, 207, 142, 0.16); }
+:root[data-theme="paper"] ::highlight(review-place) { background-color: rgba(176, 138, 62, 0.2); }
+
+.review { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0 -10px -8px; font: 14px/1.6 var(--ui); outline: 0; }
 .review[hidden] { display: none; }
-.save-alert { position: relative; z-index: 16; }
+.review-head { display: flex; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .review * { min-width: 0; }
 .review :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .review .small { font-size: 13px; }
 .review .button, .review .link-button { white-space: nowrap; }
 .review .link-button { padding: 4px 2px; }
 .review small { font-size: 13px; color: var(--muted); }
-.review h2 { margin: 0 0 14px; font: 23px/1.5 var(--serif); letter-spacing: 0.03em; }
-.review h3 { margin: 28px 0 8px; font: 18px/1.5 var(--serif); }
+.review h2 { margin: 0 0 14px; font: 19px/1.5 var(--serif); letter-spacing: 0.03em; }
+.review h3 { margin: 24px 0 8px; font: 16px/1.5 var(--serif); }
 .review p { margin: 0 0 10px; }
-.review-body { flex: 1; overflow-y: auto; padding: 28px 24px 60px; }
+.review-body { flex: 1; overflow-y: auto; padding: 16px 16px 32px; }
 .review-body, .review-wide { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.review:not([hidden]) ~ .toast { bottom: 150px; } /* 返事のボタンに重ねない */
-.review-page { max-width: 980px; margin: 0 auto; }
-.review-sheet { max-width: 680px; margin: 0 auto; }
 .review b { font-weight: 600; color: var(--mark); border-bottom: 2px solid var(--mark); }
 
 /* カード */
-.review-quote { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 12px; margin-bottom: 12px; }
-.review-quote small { line-height: 36px; }
-.review-quote p { font: 18px/2 var(--serif); letter-spacing: 0.03em; white-space: pre-wrap; overflow-wrap: anywhere; }
-.review-foot { padding: 14px 24px 12px; border-top: 1px solid var(--line); background: var(--bg-soft); }
-.review-answers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.review-quote { margin-bottom: 14px; }
+.review .review-look { padding: 2px 0; font-size: 13px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.review-quote p { font: 16px/1.9 var(--serif); letter-spacing: 0.03em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-foot { padding: 12px 16px 8px; border-top: 1px solid var(--line); }
+.review-answers { display: grid; gap: 6px; }
 .review-answer {
-  padding: 11px 12px;
+  padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
@@ -645,14 +654,13 @@ body {
 }
 .review-answer:first-child { border-color: var(--mark); }
 .review-answer:hover { border-color: var(--gold); }
-.review-answer strong { display: block; font: 17px/1.5 var(--serif); }
-.review-answer small { display: block; line-height: 1.5; }
+.review-answer strong { margin-right: 10px; font: 16px/1.5 var(--serif); }
 .review-answer kbd { float: right; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font: 13px var(--ui); color: var(--muted); }
 .review-under { display: flex; gap: 16px; align-items: center; min-height: 34px; margin-top: 8px; }
 .review-gap {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 8px;
   width: 100%;
   padding: 9px 4px;
   border: 0;
@@ -670,34 +678,38 @@ body {
 /* 一覧 */
 .review-row {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 16px;
   width: 100%;
-  padding: 16px 4px;
+  padding: 10px 4px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
   color: inherit;
-  font: 18px/1.6 var(--serif);
+  font: 17px/1.5 var(--serif);
   text-align: left;
   cursor: pointer;
 }
 .review-row:hover { background: var(--replace-bg); }
-.review-row small { font: 14px/29px var(--ui); }
+.review-row small { font-family: var(--ui); }
+.review-row span::before { content: "›"; display: inline-block; width: 16px; color: var(--muted); }
+.review-row[aria-expanded="true"] span::before { transform: rotate(90deg) translateX(2px); }
+.review-row[aria-expanded="true"] { border-bottom: 0; }
+.review-section { padding: 6px 4px 20px; border-bottom: 1px solid var(--line); }
 .review-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-chips .button { font: 17px var(--serif); }
 .review-form { display: flex; gap: 8px; max-width: 320px; margin-bottom: 14px; }
 .review p .link-button { margin-right: 12px; }
 .review-input { width: 100%; padding: 5px 9px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: inherit; font: inherit; }
 .review-field { display: grid; gap: 6px; margin: 14px 0; }
-.review-theme { padding: 9px 12px; font: 19px var(--serif); }
-.review-thread { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 6px 18px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.review-theme { padding: 7px 10px; font: 17px var(--serif); }
+.review-thread { display: grid; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .review-thread p, .review-line p { margin: 0; font: 16px/1.8 var(--serif); overflow-wrap: anywhere; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-group { padding: 12px 0 14px; border-bottom: 1px solid var(--line); }
 .review-group header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .review-fix { color: var(--mark); font-weight: 600; }
-.review-line { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 5px 0; }
+.review-line { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 5px 0; }
+.review-line p { grid-row: 2; grid-column: 1 / -1; }
+.review-look { justify-self: start; }
 
 /* 伏線の糸 */
 .review-wide { overflow: auto hidden; margin: 18px 0 6px; border-block: 1px solid var(--line); }
@@ -706,19 +718,15 @@ body {
 .review .axis { stroke: var(--line); stroke-width: 2; }
 .review .thread { fill: none; stroke: var(--mark); stroke-width: 2; }
 .review .thread.kept { stroke: var(--muted); stroke-dasharray: 4 4; }
-.review .knot { fill: var(--bg); stroke: var(--muted); stroke-width: 2; }
+.review .knot { fill: var(--bg-soft); stroke: var(--muted); stroke-width: 2; }
 .review .knot.themed { fill: var(--gold); stroke: var(--gold); }
 .review .water { fill: var(--add-bg); }
 .review-tag { position: absolute; width: 32px; padding: 8px 0; border: 0; border-radius: 2px; background: var(--wine); color: #fffaf0; font: 15px/1.15 var(--serif); text-align: center; cursor: pointer; }
 .review-tag.kept { border: 1px solid var(--line); background: var(--bg-soft); color: var(--muted); }
 .review-tag span, .review-wave div div span { display: block; }
 .review .turned { transform: rotate(90deg); }
-.review-knot { position: absolute; max-width: 160px; overflow: hidden; padding: 0 8px; border: 0; background: var(--bg); color: inherit; font: 15px var(--serif); text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); cursor: pointer; }
+.review-knot { position: absolute; max-width: 160px; overflow: hidden; padding: 0 8px; border: 0; background: var(--bg-soft); color: inherit; font: 15px var(--serif); text-overflow: ellipsis; white-space: nowrap; transform: translateX(-50%); cursor: pointer; }
 .review-place { position: absolute; bottom: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; transform: translateX(-50%); }
-.review-pick { max-width: 680px; margin: 0 auto; font: 18px/2 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
-.review-pick button { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: pre-wrap; cursor: pointer; }
-.review-pick button:hover { background: var(--add-bg); }
-.review-pick mark { background: none; color: inherit; border-bottom: 2px solid var(--mark); }
 
 /* テーマの濃さ */
 .review-wave { position: relative; height: 430px; }
@@ -730,7 +738,7 @@ body {
 .review-wave > div div { padding-top: 8px; font: 14px/1.15 var(--serif); }
 
 /* 見直しが終わったときの一輪 */
-.review-flower { position: fixed; right: 190px; bottom: 40px; z-index: 5; pointer-events: none; animation: review-fade 1.6s 5.4s both; }
+.review-flower { position: absolute; right: 190px; bottom: 40px; z-index: 5; pointer-events: none; animation: review-fade 1.6s 5.4s both; }
 .review-flower g { animation: review-bloom 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes review-bloom {
   0% { transform: scale(0.05) rotate(-90deg); opacity: 0; }
@@ -739,7 +747,3 @@ body {
 }
 @keyframes review-fade { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .review-flower, .review-flower g { animation: none; } }
-
-@media (max-width: 760px) {
-  .review-thread, .review-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-}

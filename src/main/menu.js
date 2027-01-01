@@ -7,7 +7,7 @@
 
 const separator = { type: 'separator' };
 
-/** @param {{ send: (command: 'save' | 'find' | 'mark' | 'review') => void }} options send：選ばれたことを画面に伝える */
+/** @param {{ send: (command: 'save' | 'find' | 'mark' | 'review' | 'left' | 'right') => void }} options send：選ばれたことを画面に伝える */
 function buildMenuTemplate({ send }) {
   return [
     {
@@ -55,6 +55,9 @@ function buildMenuTemplate({ send }) {
         { label: '実際のサイズ', role: 'resetZoom' },
         { label: '拡大', role: 'zoomIn' },
         { label: '縮小', role: 'zoomOut' },
+        separator,
+        { label: '左のボタンを閉じる・開く', click: () => send('left') },
+        { label: '右の見直しを閉じる・開く', click: () => send('right') },
         separator,
         { label: 'フルスクリーンにする', role: 'togglefullscreen' },
       ],

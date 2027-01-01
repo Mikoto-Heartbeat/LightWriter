@@ -260,22 +260,99 @@
   const review = window.LightWriterReview.createReview({
     api,
     root: document.getElementById('review'),
-    behind: [document.querySelector('.toolbar'), findBar, document.querySelector('.workspace'), bouquet],
+    stage: document.querySelector('.workspace'),
     getText: () => editor.value,
     getWork: () => work,
     setNames: saveNames,
     showToast,
-    drawMarks(places) {
-      ruler.update(editor.value);
-      if (places.length === 0) CSS.highlights.delete('foreshadow');
-      else CSS.highlights.set('foreshadow', new Highlight(...ruler.rangesBetween(places)));
+    drawMarks: (places) => highlight('foreshadow', places),
+    drawPlaces: (places) => highlight('review-place', places),
+    // カーソルは動かさずに、その場所を見せる
+    look(position) {
+      centerCaret({ instant: true, position });
+      centeredAt = null;
     },
-    onLeave(position) {
+    goTo(position) {
       editor.focus({ preventScroll: true });
-      if (position === undefined) return;
       editor.setSelectionRange(position, position);
       centerCaret({ instant: true });
     },
+    onOpen: () => keepPlace(drawPanels),
+    onClose({ looked, focus }) {
+      keepPlace(drawPanels);
+      if (looked) centerCaret({ instant: true }); // 書いていた所に戻す
+      if (focus) editor.focus({ preventScroll: true });
+    },
+  });
+
+  function highlight(name, places) {
+    ruler.update(editor.value);
+    if (places.length === 0) CSS.highlights.delete(name);
+    else CSS.highlights.set(name, new Highlight(...ruler.rangesBetween(places)));
+  }
+
+  // ---------- 左右のボタン置き場 ----------
+  // 閉じるのは自分で押したときだけ。閉じたことは覚えておき、次に開いたときも同じにする
+  const PANELS_KEY = 'lightwriter:panels';
+  const panels = { left: true, right: true };
+  try {
+    const saved = JSON.parse(localStorage.getItem(PANELS_KEY)) || {};
+    for (const side of Object.keys(panels)) panels[side] = saved[side] !== false;
+  } catch {
+    // こわれていたら、両方開いた形で始める
+  }
+
+  function drawPanels() {
+    const reviewing = review.isOpen();
+    document.body.classList.toggle('reviewing', reviewing);
+    for (const [side, name, shut, opened] of [['left', 'ボタン', '›', '‹'], ['right', '見直し', '‹', '›']]) {
+      const isOpen = panels[side] || (side === 'right' && reviewing);
+      const toggle = document.getElementById(`${side}-toggle`);
+      document.getElementById(`${side}-panel`).classList.toggle('closed', !isOpen);
+      toggle.textContent = isOpen ? opened : shut;
+      toggle.title = isOpen ? `${name}を閉じる` : `${name}を開く`;
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-expanded', String(isOpen));
+    }
+  }
+
+  /** 本文の幅が変わっても、いま読んでいる所が動かないようにする */
+  function keepPlace(resize) {
+    const reading = work && centeredAt === null && !glide;
+    if (reading) ruler.update(editor.value);
+    const position = reading ? ruler.offsetAt(editor.scrollTop, lineHeightPx()) : 0;
+    const rest = reading ? editor.scrollTop - ruler.lineTop(position, lineHeightPx()) : 0; // 行の途中まで送っていた分
+    resize();
+    updateMargins();
+    if (!work) return;
+    centerCaret(reading ? { instant: true, position } : { instant: true });
+    if (!reading) return;
+    editor.scrollTop += rest;
+    centeredAt = null;
+  }
+
+  function togglePanel(side) {
+    hidePopup();
+    if (side === 'right' && review.isOpen()) {
+      panels.right = false;
+      review.close();
+    } else {
+      panels[side] = !panels[side];
+      keepPlace(drawPanels);
+    }
+    try {
+      localStorage.setItem(PANELS_KEY, JSON.stringify(panels));
+    } catch (err) {
+      console.error('左右の開き閉じを覚えられませんでした', err);
+    }
+    editor.focus({ preventScroll: true });
+  }
+  for (const side of Object.keys(panels)) {
+    document.getElementById(`${side}-toggle`).addEventListener('click', () => togglePanel(side));
+  }
+  drawPanels();
+  editor.addEventListener('click', () => {
+    if (editor.selectionStart === editor.selectionEnd) review.pickAt(editor.selectionStart);
   });
 
   function toggleMark() {
@@ -284,7 +361,7 @@
     editor.focus({ preventScroll: true });
   }
   function openReview(show) {
-    if (!work || review.isOpen() || document.querySelector('dialog[open]')) return;
+    if (!work || composing || document.querySelector('dialog[open]')) return;
     hidePopup();
     show();
   }
@@ -292,7 +369,7 @@
   markButton.title = `カーソルのある文に、伏線の印をつける（${IS_MAC ? 'Cmd' : 'Ctrl'}+D）。もう一度で外れる`;
   markButton.addEventListener('click', toggleMark);
   document.getElementById('review-button').addEventListener('click', () => openReview(review.start));
-  document.getElementById('review-list-button').addEventListener('click', () => openReview(review.showList));
+  document.getElementById('review-list-button').addEventListener('click', () => openReview(review.toggleList));
   // 短い言葉を選んだときだけ、「探す言葉」に足すボタンを出す
   document.addEventListener('selectionchange', () => {
     if (document.activeElement !== editor) return;
@@ -683,6 +760,7 @@
     if (command === 'find') openFind();
     if (command === 'mark') toggleMark();
     if (command === 'review') openReview(review.start);
+    if (command === 'left' || command === 'right') togglePanel(command);
   });
 
   // ---------- キーの名前 ----------
@@ -765,7 +843,7 @@
   let matchIndex = -1;
 
   function openFind() {
-    if (!work || review.isOpen() || document.querySelector('dialog[open]')) return;
+    if (!work || document.querySelector('dialog[open]')) return;
     hidePopup();
     const selected = editor.value.slice(editor.selectionStart, editor.selectionEnd);
     if (selected && !selected.includes('\n')) findInput.value = selected;
