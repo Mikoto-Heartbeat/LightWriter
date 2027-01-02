@@ -108,7 +108,7 @@ body {
   cursor: pointer;
 }
 .side.right .side-toggle { align-self: flex-start; }
-.reviewing .side.right .side-toggle { align-self: flex-end; }
+.reviewing .side.right .side-toggle { position: relative; z-index: 1; align-self: flex-end; } /* 下の行に重なっても押せるように */
 .side-toggle:hover { border-color: var(--line); color: var(--text); }
 .side-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .side-body .button { flex: none; padding: 10px 14px; border-radius: 8px; }
