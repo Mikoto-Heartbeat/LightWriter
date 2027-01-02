@@ -78,44 +78,51 @@ body {
 }
 
 /* ---- 本文の左右：左はふだんのボタン、右は見直し ---- */
+:root { --text-width: 860px; --side-width: 184px; --side-pad: 12px; }
 .stage { flex: 1; display: flex; min-height: 0; }
 .side {
   flex: none;
   display: flex;
   flex-direction: column;
-  width: 148px;
-  padding: 8px 10px;
+  width: var(--side-width);
+  padding: clamp(8px, 10vh, 96px) var(--side-pad) 8px; /* 画面の角ではなく、読んでいる所に近い高さから並べる */
   font-family: system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 16px;
 }
-.side.closed { width: 36px; padding: 8px 4px; }
+/* 広い窓では、余った幅を左の外側に置いて、ボタンを本文のすぐ横に寄せる。開いても閉じても本文は動かない */
+.side.left { margin-left: max(0px, calc((100vw - var(--text-width)) / 2 - var(--side-width))); }
+.side.left.closed { margin-left: max(0px, calc((100vw - var(--text-width)) / 2 - 44px)); }
+.side.closed { width: 44px; padding-inline: 4px; }
 .side.closed .side-body, .side.closed .review { display: none; }
 .side-toggle {
-  align-self: flex-start;
+  align-self: flex-end; /* 左右とも、本文に近い側に置く */
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 6px;
   background: none;
   color: var(--muted);
-  font: 20px/1 system-ui, sans-serif;
+  font: 26px/1 system-ui, sans-serif;
   cursor: pointer;
 }
-.side.right .side-toggle { align-self: flex-end; }
+.side.right .side-toggle { align-self: flex-start; }
+.reviewing .side.right .side-toggle { align-self: flex-end; }
 .side-toggle:hover { border-color: var(--line); color: var(--text); }
-.side-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.side-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.side-body .button { flex: none; padding: 10px 14px; border-radius: 8px; }
 .side-body .button, .side-body .link-button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-body .logo { margin-bottom: 4px; font-size: 14px; letter-spacing: 0.08em; }
-.side-more summary { padding: 4px 0; color: var(--muted); cursor: pointer; }
+.side-body .logo { flex: none; margin-bottom: 4px; font-size: 16px; letter-spacing: 0.08em; }
+.side-more summary { padding: 8px 0; color: var(--muted); cursor: pointer; }
 .side-more summary:hover { color: var(--text); }
 .side-more .button { display: block; width: 100%; margin-top: 8px; }
-.side-more #mode-label { display: block; margin-top: 10px; line-height: 1.5; }
+.side-more #mode-label { display: block; margin-top: 12px; font-size: 14px; line-height: 1.5; }
 
 /* 見直しの間は右を広げ、ボタンを 1 列に並べて場所を空ける */
-.reviewing .side.right { width: clamp(300px, 34vw, 440px); border-left: 1px solid var(--line); background: var(--bg-soft); }
-.reviewing .side.right .side-body { flex-flow: row wrap; gap: 6px; padding: 0 36px 8px 0; margin-top: -28px; }
+.reviewing .side.right { flex: 1 0 clamp(300px, 34vw, 440px); width: auto; padding-top: 8px; border-left: 1px solid var(--line); background: var(--bg-soft); }
+.reviewing .side.right .side-body { flex-flow: row wrap; gap: 6px; flex: none; padding: 0 42px 8px 0; margin-top: -36px; }
+.reviewing .side.right .side-body .button { padding: 7px 12px; font-size: 15px; }
 .workspace.picking .editor { cursor: pointer; }
 
 .logo {
@@ -155,7 +162,7 @@ body {
 
 .workspace {
   position: relative;
-  flex: 1;
+  flex: 0 1 var(--text-width);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -167,7 +174,7 @@ body {
   position: relative;
   flex: 1;
   width: 100%;
-  max-width: 860px;
+  max-width: var(--text-width);
   margin: 0 auto;
   min-height: 0;
 }
@@ -475,7 +482,10 @@ body {
 /* ---- 作品と前の版（依頼1） ---- */
 .logo { white-space: nowrap; }
 @media (max-width: 860px) {
-  .side { width: 128px; }
+  :root { --side-width: 136px; --side-pad: 8px; }
+  .side { font-size: 14px; }
+  .side-body .logo { display: none; }
+  .side-body .button { padding: 8px 10px; }
   .editor-text { padding-inline: 20px; }
   /* 狭い窓で見直す間は、本文の幅を残すために左を休ませる。終わると元に戻る */
   .reviewing .side.left { display: none; }
@@ -638,7 +648,7 @@ body {
 ::highlight(review-place) { background-color: rgba(233, 207, 142, 0.16); }
 :root[data-theme="paper"] ::highlight(review-place) { background-color: rgba(176, 138, 62, 0.2); }
 
-.review { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0 -10px -8px; font: 14px/1.6 var(--ui); outline: 0; }
+.review { flex: 1; display: flex; flex-direction: column; min-height: 0; margin: 0 calc(-1 * var(--side-pad)) -8px; font: 14px/1.6 var(--ui); outline: 0; }
 .review[hidden] { display: none; }
 .review-head { display: flex; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .review * { min-width: 0; }
@@ -661,7 +671,7 @@ body {
 .review-foot { padding: 12px 16px 8px; border-top: 1px solid var(--line); }
 .review-answers { display: grid; gap: 6px; }
 .review-answer {
-  padding: 6px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
@@ -672,7 +682,7 @@ body {
 }
 .review-answer:first-child { border-color: var(--mark); }
 .review-answer:hover { border-color: var(--gold); }
-.review-answer strong { margin-right: 10px; font: 16px/1.5 var(--serif); }
+.review-answer strong { margin-right: 10px; font: 18px/1.5 var(--serif); }
 .review-answer kbd { float: right; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; font: 13px var(--ui); color: var(--muted); }
 .review-under { display: flex; gap: 16px; align-items: center; min-height: 34px; margin-top: 8px; }
 .review-gap {
