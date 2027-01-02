@@ -108,7 +108,7 @@ body {
   cursor: pointer;
 }
 .side.right .side-toggle { align-self: flex-start; }
-.reviewing .side.right .side-toggle { align-self: flex-end; }
+.reviewing .side.right .side-toggle { position: relative; z-index: 1; align-self: flex-end; } /* 下の行に重なっても押せるように */
 .side-toggle:hover { border-color: var(--line); color: var(--text); }
 .side-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .side-body .button { flex: none; padding: 10px 14px; border-radius: 8px; }
@@ -781,3 +781,26 @@ body {
 }
 @keyframes review-fade { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .review-flower, .review-flower g { animation: none; } }
+
+/* ---- 使い方の案内（guide.js） ---- */
+.guide {
+  flex: none;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--text);
+  font: 15px/1.7 system-ui, sans-serif;
+}
+.guide[hidden] { display: none; }
+.guide.floating { position: fixed; z-index: 15; width: min(320px, calc(100vw - 16px)); margin: 0; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4); }
+body > .guide:not(.floating) { width: min(720px, calc(100% - 32px)); margin: 10px auto 0; }
+.guide-title { color: var(--gold); }
+.guide-text { margin: 4px 0; }
+.guide-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.guide-count { margin-right: auto; }
+.guide-foot .button { margin-left: auto; }
+.guide-foot .link-button + .button { margin-left: 0; }
+.guide-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.guide-list .button { width: 100%; padding: 9px 12px; text-align: left; }
