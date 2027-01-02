@@ -786,7 +786,7 @@ window.LightWriterReview = (() => {
       if (view === 'list' && section && !(document.activeElement || document.body).matches('input')) render();
     });
 
-    return { open, textChanged, flush, saveNow, toggleMark, addWord, start, toggleList, pickAt, close: leave, isOpen: () => view !== null };
+    return { open, textChanged, flush, saveNow, toggleMark, addWord, start, toggleList, pickAt, close: leave, isOpen: () => view !== null, isListOpen: () => view === 'list' };
   }
 
   return { createReview };

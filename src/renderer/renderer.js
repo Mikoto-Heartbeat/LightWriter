@@ -96,6 +96,59 @@
   let composing = false;
   let applying = false; // 候補を反映している最中（このときは次の候補を出さない）
 
+  // ---------- 使い方の案内 ----------
+  // 機能を初めて使ったときだけ、そのそばに出す。あとからは「もっと」の「使い方」で選ぶ
+  const byId = (id) => document.getElementById(id);
+  const guide = window.LightWriterGuide.createGuide({
+    keys: () => ({ mod: IS_MAC ? 'Cmd' : 'Ctrl', reshuffle: keyLabel(settings.reshuffleKey) }),
+    corner: document.querySelector('.workspace'),
+    places: {
+      suggest: () => ({ beside: popup, pad: lineHeightPx() * 2 }), // 書いている行も隠さない
+      find: () => ({ before: document.querySelector('.stage') }),
+      works: () => ({ inside: worksDialog }),
+      stats: () => ({ inside: statsDialog }),
+      bloom: () => ({ beside: bouquet }),
+      copy: () => ({ beside: copyButton }),
+      versions: () => ({ inside: versionsDialog }),
+      settings: () => ({ inside: settingsDialog }),
+      review: () => ({ before: byId('review') }),
+      list: () => ({ before: byId('review') }),
+      mark: () => ({ beside: byId('mark-button') }),
+      word: () => ({ beside: byId('word-button') }),
+      panels: () => ({ beside: byId('left-toggle') }),
+    },
+  });
+
+  // 一覧から選んだとき、先に開いておく画面。開くだけで、原稿や記録は変えない
+  const GUIDE_OPENERS = {
+    find: () => openFind(),
+    works: () => workButton.click(),
+    stats: () => openStats(),
+    versions: () => versionsButton.click(),
+    settings: () => settingsButton.click(),
+    review: () => openReview(review.start, 'review'),
+    list: () => {
+      if (review.isListOpen()) guide.first('list');
+      else openReview(review.toggleList, 'list');
+    },
+  };
+  const guideDialog = byId('guide-dialog');
+  byId('guide-list').append(...window.LightWriterTips.FEATURES.map(({ id, name }) => {
+    const row = document.createElement('li');
+    row.append(makeButton(name, () => {
+      guideDialog.close();
+      guide.replay(id, GUIDE_OPENERS[id]);
+    }));
+    return row;
+  }));
+  byId('guide-button').addEventListener('click', () => {
+    if (!work) return;
+    hidePopup();
+    guide.hide();
+    guideDialog.showModal();
+  });
+  guideDialog.addEventListener('close', () => editor.focus({ preventScroll: true }));
+
   // ---------- 作品の自動保存（依頼1） ----------
   let work = null; // 開いている作品 { id, title }。読みこむまでは null
   let saveTimer = null;
@@ -286,6 +339,8 @@
     },
     onOpen: () => keepPlace(drawPanels),
     onClose({ looked, focus }) {
+      guide.hide('review');
+      guide.hide('list');
       keepPlace(drawPanels);
       if (looked) centerCaret({ instant: true }); // 書いていた所に戻す
       if (focus) editor.focus({ preventScroll: true });
@@ -363,6 +418,7 @@
       console.error('左右の開き閉じを覚えられませんでした', err);
     }
     editor.focus({ preventScroll: true });
+    guide.first('panels');
   }
   for (const side of Object.keys(panels)) {
     document.getElementById(`${side}-toggle`).addEventListener('click', () => togglePanel(side));
@@ -374,19 +430,22 @@
 
   function toggleMark() {
     if (!work || composing || document.querySelector('dialog[open]')) return;
+    if (guide.first('mark')) return; // 初めてのときは、説明だけを出して印はつけない
     review.toggleMark(editor.selectionStart, editor.selectionEnd);
     editor.focus({ preventScroll: true });
   }
-  function openReview(show) {
+  function openReview(show, tip) {
     if (!work || composing || document.querySelector('dialog[open]')) return;
     hidePopup();
     show();
+    // 確かめることが 1 つもないと、カードの代わりに一覧が開く
+    if (review.isOpen()) guide.first(review.isListOpen() ? 'list' : tip);
   }
 
   markButton.title = `カーソルのある文に、伏線の印をつける（${IS_MAC ? 'Cmd' : 'Ctrl'}+D）。もう一度で外れる`;
   markButton.addEventListener('click', toggleMark);
-  document.getElementById('review-button').addEventListener('click', () => openReview(review.start));
-  document.getElementById('review-list-button').addEventListener('click', () => openReview(review.toggleList));
+  document.getElementById('review-button').addEventListener('click', () => openReview(review.start, 'review'));
+  document.getElementById('review-list-button').addEventListener('click', () => openReview(review.toggleList, 'list'));
   // 短い言葉を選んだときだけ、「探す言葉」に足すボタンを出す
   document.addEventListener('selectionchange', () => {
     if (document.activeElement !== editor) return;
@@ -396,6 +455,10 @@
     wordButton.textContent = `「${picked}」を探す`;
   });
   wordButton.addEventListener('click', () => {
+    if (guide.first('word')) {
+      editor.focus({ preventScroll: true }); // 言葉は選んだままにして、もう一度押せるようにする
+      return;
+    }
     wordButton.hidden = true;
     review.addWord(wordButton.dataset.word);
     editor.focus({ preventScroll: true });
@@ -515,6 +578,7 @@
     workNewTitle.value = '';
     await renderWorks();
     if (!worksDialog.open) worksDialog.showModal();
+    guide.first('works');
   });
   workNewForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -559,6 +623,7 @@
       versionsList.append(empty);
     }
     if (!versionsDialog.open) versionsDialog.showModal();
+    guide.first('versions');
   });
 
   async function pickVersion(version, button) {
@@ -636,6 +701,7 @@
       return col;
     }));
     statsDialog.showModal();
+    guide.first('stats');
   }
 
   charCount.addEventListener('click', openStats);
@@ -725,6 +791,7 @@
 
     if (celebrate) {
       showToast(`${(count * settings.bloomEvery).toLocaleString()} 字。一輪、咲きました`);
+      guide.first('bloom', { quiet: true });
     }
   }
 
@@ -739,6 +806,7 @@
 
   // ---------- 全文をコピー（ボタン） ----------
   async function copyAllToClipboard() {
+    if (guide.first('copy')) return;
     let copied = false;
     try {
       copied = await api.copyToClipboard(editor.value);
@@ -752,7 +820,9 @@
 
   // ---------- ファイルに保存（Cmd+S / Ctrl+S） ----------
   async function saveByHand() {
-    if (await saveWork()) showToast('保存しました');
+    if (!await saveWork()) return;
+    showToast('保存しました');
+    guide.first('save', { quiet: true });
   }
 
   // エディターの外（設定画面など）でも効くように、ウィンドウ全体で受けとる
@@ -776,7 +846,7 @@
     if (command === 'save') saveByHand();
     if (command === 'find') openFind();
     if (command === 'mark') toggleMark();
-    if (command === 'review') openReview(review.start);
+    if (command === 'review') openReview(review.start, 'review');
     if (command === 'left' || command === 'right') togglePanel(command);
   });
 
@@ -849,10 +919,16 @@
   editor.addEventListener('input', (event) => {
     centerCaret({ instant: event.isComposing || composing });
     refreshFind();
+    const scenesBefore = sceneMarks.breaks.length;
     review.textChanged();
+    if (sceneMarks.breaks.length > scenesBefore) guide.first('scenes', { quiet: true });
   });
   // 自分でスクロールして読み返している間は動かさない
-  editor.addEventListener('wheel', () => { glide = null; }, { passive: true });
+  let wheeled = false;
+  editor.addEventListener('wheel', () => {
+    glide = null;
+    wheeled = true;
+  }, { passive: true });
 
   // ---------- 探す・置き換える（Cmd+F / Ctrl+F） ----------
   const MAX_MARKS = 5000; // 色を付ける数の上限（数えるのは全部）
@@ -869,10 +945,12 @@
     findInput.focus();
     findInput.select();
     searchFromCaret();
+    guide.first('find');
   }
 
   function closeFind() {
     if (findBar.hidden) return;
+    guide.hide('find');
     findBar.hidden = true;
     updateMargins();
     showMarks();
@@ -1068,6 +1146,8 @@
     popup.classList.toggle('compact', editor.value.slice(current.insertAt).trim() !== '');
     popup.hidden = false;
     updatePreview();
+    guide.first('suggest', { quiet: true });
+    guide.place();
   }
 
   function fillList(listEl, kind, emptyText) {
@@ -1111,12 +1191,15 @@
       if (selected) li.scrollIntoView({ block: 'nearest' });
     }
     updatePreview();
+    guide.place();
+    guide.did('select');
   }
 
   function hidePopup() {
     current = null;
     popup.hidden = true;
     clearPreview();
+    guide.place();
   }
 
   function showNote(text) {
@@ -1216,7 +1299,11 @@
   editor.addEventListener('scroll', () => {
     mirror.scrollTop = editor.scrollTop;
     rulerLayer.scrollTop = editor.scrollTop;
-    if (!glide && centeredAt !== null && Math.abs(editor.scrollTop - centeredAt) > 2) centeredAt = null;
+    if (!glide && centeredAt !== null && Math.abs(editor.scrollTop - centeredAt) > 2) {
+      centeredAt = null;
+      if (wheeled) guide.first('reread', { quiet: true });
+    }
+    wheeled = false;
     if (current) positionPopup(current.markers);
   });
   // 窓の大きさや、上の帯の高さが変わったとき
@@ -1245,6 +1332,7 @@
       // 下段：書いた一文のうしろに、別の要素の一文を足す
       replaceRange(insertAt, insertAt, record.text);
     }
+    guide.did('apply');
   }
 
   /**
@@ -1405,6 +1493,7 @@
       dbInfo.textContent = '';
     }
     settingsDialog.showModal();
+    guide.first('settings');
   });
 
   settingsCancel.addEventListener('click', () => settingsDialog.close());

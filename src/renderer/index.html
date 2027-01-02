@@ -39,6 +39,7 @@
         <button id="copy-button" type="button" class="button">全文をコピー</button>
         <button id="versions-button" type="button" class="button">前の版</button>
         <button id="settings-button" type="button" class="button">設定</button>
+        <button id="guide-button" type="button" class="button" title="機能ごとの使い方を、もう一度見る">使い方</button>
         <span id="mode-label" class="muted"></span>
       </details>
     </div>
@@ -216,6 +217,14 @@
     </form>
   </dialog>
 
+  <!-- 使い方の一覧。選ぶと、その機能の案内が出る（中身は renderer.js が並べる） -->
+  <dialog id="guide-dialog" class="settings guides">
+    <h2>使い方</h2>
+    <p class="muted small">知りたい機能を押してください。案内を見るだけで、原稿は変わりません。</p>
+    <ul id="guide-list" class="guide-list"></ul>
+    <form method="dialog" class="actions"><button class="button">閉じる</button></form>
+  </dialog>
+
   <!-- 「保存しました」などの小さなお知らせ -->
   <div id="toast" class="toast" role="status" hidden></div>
 
@@ -229,6 +238,8 @@
   <script src="review-core.js"></script>
   <script src="review-state.js"></script>
   <script src="review.js"></script>
+  <script src="tips.js"></script>
+  <script src="guide.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
