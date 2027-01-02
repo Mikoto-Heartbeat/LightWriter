@@ -20,8 +20,13 @@ contextBridge.exposeInMainWorld('lightwriter', {
   getDatabaseInfo: () => ipcRenderer.invoke('lw:db:info'),
   copyToClipboard: (text) => ipcRenderer.invoke('lw:clipboard:write', String(text)),
 
-  // メニューの「保存」「探す」が選ばれたとき
+  // メニューの「保存」「探す」「見直す」などが選ばれたとき
   onMenu: (listener) => ipcRenderer.on('lw:menu', (_event, command) => listener(String(command))),
+
+  // 物語の見直しの記録（印と返事）。原稿とは別のファイルに残す
+  loadReview: (id) => ipcRenderer.invoke('lw:reviews:load', String(id)),
+  saveReview: (id, json) => ipcRenderer.invoke('lw:reviews:save', String(id), String(json)),
+  saveReviewNow: (id, json) => ipcRenderer.sendSync('lw:reviews:save-now', String(id), String(json)),
 
   // 作品と前の版。どれも { ok: true, value } か { ok: false, message } が返る
   startWorks: (draft) => ipcRenderer.invoke('lw:works:start', String(draft)),

@@ -26,6 +26,7 @@
   function createRuler(element) {
     let lines = [];
     let boxes = [];
+    let starts = []; // 行ごとの、先頭の位置
 
     function makeBox(line) {
       const box = document.createElement('div');
@@ -45,6 +46,12 @@
         boxes = [...boxes.slice(0, from), ...fresh, ...following];
       }
       lines = next;
+      let at = 0;
+      starts = lines.map((line) => {
+        const start = at;
+        at += line.length + 1;
+        return start;
+      });
     }
 
     function fragmentOf(nodes) {
@@ -55,13 +62,14 @@
 
     /** 文章の先頭から数えた位置を、「何番めの箱の、何文字め」に直す */
     function locate(offset) {
-      let rest = offset;
-      let index = 0;
-      while (index < lines.length - 1 && rest > lines[index].length) {
-        rest -= lines[index].length + 1;
-        index++;
+      let low = 0;
+      let high = lines.length - 1;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (starts[middle] <= offset) low = middle;
+        else high = middle - 1;
       }
-      return { index, column: Math.min(rest, lines[index].length) };
+      return { index: low, column: Math.min(offset - starts[low], lines[low].length) };
     }
 
     /** その位置がある折り返し行の上の端（最初の行を 0 とする） */
@@ -81,6 +89,18 @@
       const rect = rects[rects.length - 1];
       const middle = (rect.top + rect.bottom) / 2 - box.getBoundingClientRect().top;
       return top + Math.max(0, Math.floor(middle / lineHeight)) * lineHeight;
+    }
+
+    /** lineTop の逆：その高さに見えている文字の位置 */
+    function offsetAt(top, lineHeight) {
+      let low = 0;
+      let high = lines.reduce((sum, line) => sum + line.length + 1, -1);
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (lineTop(middle, lineHeight) <= top) low = middle;
+        else high = middle - 1;
+      }
+      return low;
     }
 
     /** 改行をまたがない、短い言葉の範囲（色を付けるために使う） */
@@ -103,7 +123,21 @@
       return ranges;
     }
 
-    return { update, lineTop, rangesOf };
+    /** 改行をまたいでもよい範囲 { a, b }（印の線を引くために使う） */
+    function rangesBetween(places) {
+      const pointAt = (offset) => {
+        const { index, column } = locate(offset);
+        return [boxes[index].firstChild, column];
+      };
+      return places.map(({ a, b }) => {
+        const range = document.createRange();
+        range.setStart(...pointAt(a));
+        range.setEnd(...pointAt(b));
+        return range;
+      });
+    }
+
+    return { update, lineTop, offsetAt, rangesOf, rangesBetween };
   }
 
   return { changedLines, createRuler };

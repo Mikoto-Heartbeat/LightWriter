@@ -8,17 +8,6 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="toolbar">
-    <h1 class="logo">ライトライター</h1>
-    <button id="work-button" type="button" class="button work-button" title="作品の一覧を開く（新しく作る・切り替える・名前を変える）">作品</button>
-    <span id="mode-label" class="chip"></span>
-    <span class="spacer"></span>
-    <button id="char-count" type="button" class="link-button muted" title="書いた文字数の記録を見る">0 文字</button>
-    <button id="copy-button" type="button" class="button">全文をコピー</button>
-    <button id="versions-button" type="button" class="button">前の版</button>
-    <button id="settings-button" type="button" class="button">設定</button>
-  </header>
-
   <!-- 保存に失敗したときの知らせ。直るまで消えない -->
   <div id="save-alert" class="save-alert" role="alert" hidden>
     <span id="save-alert-text"></span>
@@ -36,6 +25,24 @@
     <button id="replace-all" type="button" class="button">すべて</button>
     <button id="find-close" type="button" class="button" title="閉じる（Esc）" aria-label="閉じる">✕</button>
   </form>
+
+  <div class="stage">
+  <!-- 左：ふだんのボタン。よく使うものだけを出し、ほかは「もっと」にしまう（入れ替えるときは、行を移すだけでよい） -->
+  <aside id="left-panel" class="side left" aria-label="ふだんのボタン">
+    <button id="left-toggle" type="button" class="side-toggle" aria-controls="left-body"></button>
+    <div id="left-body" class="side-body">
+      <h1 class="logo">ライトライター</h1>
+      <button id="work-button" type="button" class="button work-button" title="作品の一覧を開く（新しく作る・切り替える・名前を変える）">作品</button>
+      <button id="char-count" type="button" class="link-button muted" title="書いた文字数の記録を見る">0 文字</button>
+      <details class="side-more">
+        <summary>もっと</summary>
+        <button id="copy-button" type="button" class="button">全文をコピー</button>
+        <button id="versions-button" type="button" class="button">前の版</button>
+        <button id="settings-button" type="button" class="button">設定</button>
+        <span id="mode-label" class="muted"></span>
+      </details>
+    </div>
+  </aside>
 
   <main class="workspace">
     <div id="editor-wrap" class="editor-wrap">
@@ -64,7 +71,38 @@
         <div id="suggest-note" class="popup-note" hidden></div>
       </section>
     </div>
+  <!-- 文字数で咲く花束（右下）。花の形は下の defs を使って renderer.js が描く -->
+  <div id="bouquet" class="bouquet" aria-hidden="true" hidden>
+    <svg id="bouquet-svg" viewBox="0 0 160 130" width="160" height="130">
+      <defs>
+        <radialGradient id="bloomPetal" cx="0.5" cy="0.95" r="1">
+          <stop offset="0" stop-color="#f6c9d2"/>
+          <stop offset="0.35" stop-color="#c2324f"/>
+          <stop offset="0.75" stop-color="#8e1430"/>
+          <stop offset="1" stop-color="#5a0a1f"/>
+        </radialGradient>
+        <filter id="bloomInk" x="-30%" y="-30%" width="160%" height="160%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="n"/>
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+      </defs>
+    </svg>
+    <span id="bouquet-count" class="bouquet-count"></span>
+  </div>
   </main>
+
+  <!-- 右：見直し。カードと一覧は、本文を見たまま、この中に開く（中身は review.js が組み立てる） -->
+  <aside id="right-panel" class="side right" aria-label="見直し">
+    <button id="right-toggle" type="button" class="side-toggle" aria-controls="right-body"></button>
+    <div id="right-body" class="side-body">
+      <button id="review-button" type="button" class="button primary" title="確かめることを、5 枚まで 1 枚ずつ見る">見直す</button>
+      <button id="review-list-button" type="button" class="button" title="伏線の糸、設定と時間、テーマの濃さを見る">一覧</button>
+      <button id="mark-button" type="button" class="button">伏線の印</button>
+      <button id="word-button" type="button" class="button" title="選んだ言葉を、次の見直しで出す" hidden></button>
+    </div>
+    <section id="review" class="review" tabindex="-1" aria-label="物語の見直し" hidden></section>
+  </aside>
+  </div>
 
   <!-- 設定画面（STEP6） -->
   <dialog id="settings-dialog" class="settings">
@@ -134,26 +172,8 @@
     </form>
   </dialog>
 
-  <!-- 文字数で咲く花束（右下）。花の形は下の defs を使って renderer.js が描く -->
-  <div id="bouquet" class="bouquet" aria-hidden="true" hidden>
-    <svg id="bouquet-svg" viewBox="0 0 160 130" width="160" height="130">
-      <defs>
-        <radialGradient id="bloomPetal" cx="0.5" cy="0.95" r="1">
-          <stop offset="0" stop-color="#f6c9d2"/>
-          <stop offset="0.35" stop-color="#c2324f"/>
-          <stop offset="0.75" stop-color="#8e1430"/>
-          <stop offset="1" stop-color="#5a0a1f"/>
-        </radialGradient>
-        <filter id="bloomInk" x="-30%" y="-30%" width="160%" height="160%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="7" result="n"/>
-          <feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/>
-        </filter>
-      </defs>
-    </svg>
-    <span id="bouquet-count" class="bouquet-count"></span>
-  </div>
 
-  <!-- 書いた文字数の記録（提案G）：花束か、上の「〇文字」を押すと開く -->
+  <!-- 書いた文字数の記録（提案G）：花束か、左の「〇文字」を押すと開く -->
   <dialog id="stats-dialog" class="stats">
     <h2>書いた文字数</h2>
     <dl class="stats-numbers">
@@ -202,8 +222,13 @@
   <script src="bloom.js"></script>
   <script src="stats.js"></script>
   <script src="ruler.js"></script>
+  <script src="scenes.js"></script>
   <script src="search.js"></script>
   <script src="carets.js"></script>
+  <script src="feelings.js"></script>
+  <script src="review-core.js"></script>
+  <script src="review-state.js"></script>
+  <script src="review.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

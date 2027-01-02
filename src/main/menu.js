@@ -7,7 +7,7 @@
 
 const separator = { type: 'separator' };
 
-/** @param {{ send: (command: 'save' | 'find') => void }} options send：選ばれたことを画面に伝える */
+/** @param {{ send: (command: 'save' | 'find' | 'mark' | 'review' | 'left' | 'right') => void }} options send：選ばれたことを画面に伝える */
 function buildMenuTemplate({ send }) {
   return [
     {
@@ -44,6 +44,9 @@ function buildMenuTemplate({ send }) {
         { label: 'すべてを選択', role: 'selectAll' },
         separator,
         { label: '探す・置き換える…', accelerator: 'CmdOrCtrl+F', click: () => send('find') },
+        separator,
+        { label: '伏線の印をつける・外す', accelerator: 'CmdOrCtrl+D', click: () => send('mark') },
+        { label: '見直す', click: () => send('review') },
       ],
     },
     {
@@ -52,6 +55,9 @@ function buildMenuTemplate({ send }) {
         { label: '実際のサイズ', role: 'resetZoom' },
         { label: '拡大', role: 'zoomIn' },
         { label: '縮小', role: 'zoomOut' },
+        separator,
+        { label: '左のボタンを閉じる・開く', click: () => send('left') },
+        { label: '右の見直しを閉じる・開く', click: () => send('right') },
         separator,
         { label: 'フルスクリーンにする', role: 'togglefullscreen' },
       ],
